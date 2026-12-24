@@ -1,0 +1,130 @@
+---
+export interface SubstatItem {
+  platform: string
+  icon: 'github' | 'telegram' | 'bilibili' | 'x'
+  link?: string
+  text: string
+  api?: string
+}
+
+interface Props {
+  stats: SubstatItem[]
+}
+
+const { stats } = Astro.props
+---
+
+<div class='substats-grid'>
+  {
+    stats.map((item) => {
+      const Tag = item.link ? 'a' : 'div'
+      return (
+        <Tag
+          class='substat-card'
+          href={item.link}
+          target={item.link ? '_blank' : undefined}
+          rel={item.link ? 'noopener noreferrer' : undefined}
+          data-substat-api={item.api}
+        >
+          <span class='substat-left'>
+            <svg class='ico' aria-hidden='true'>
+              <use href={`#ico-${item.icon}`} />
+            </svg>
+            <span class='substat-name'>{item.platform}</span>
+          </span>
+          <span class='substat-right'>
+            {item.api ? (
+              <>
+                <span class='substat-count' data-substat-count>—</span>
+                {item.text && <span class='substat-unit'>{item.text}</span>}
+              </>
+            ) : (
+              <span class='substat-unit'>{item.text || 'Profile'}</span>
+            )}
+          </span>
+        </Tag>
+      )
+    })
+  }
+</div>
+
+<style>
+  .substats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+    margin: 1rem 0 1.6rem;
+  }
+
+  .substat-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--surface);
+    text-decoration: none !important;
+    transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+  }
+
+  a.substat-card:hover {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+  }
+
+  .substat-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--ink);
+    font-size: 0.9rem;
+    font-weight: 500;
+  }
+
+  .substat-right {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .substat-count {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .substat-unit {
+    font-size: 0.74rem;
+    color: var(--ink-3);
+  }
+
+  @media (max-width: 640px) {
+    .substats-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  const cards = document.querySelectorAll<HTMLElement>('[data-substat-api]')
+  for (const card of cards) {
+    const api = card.getAttribute('data-substat-api')
+    const countEl = card.querySelector<HTMLElement>('[data-substat-count]')
+    if (!api || !countEl) continue
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 6000)
+    fetch(`https://api.swo.moe/stats/${api}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && !data.failed && typeof data.count === 'number') {
+          countEl.textContent = data.count.toLocaleString('en-US')
+        }
+      })
+      .catch(() => {})
+      .finally(() => window.clearTimeout(timer))
+  }
+</script>

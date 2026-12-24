@@ -1,52 +1,40 @@
 ---
-import { getBlogCollection, groupCollectionsByYear, sortMDByDate } from 'astro-pure/server'
-import { Button } from 'astro-pure/user'
-import PageLayout from '@/layouts/BaseLayout.astro'
-import PostPreview from '@/components/PostPreview.astro'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import Footer from '@/components/Footer.astro'
+import PostList from '@/components/PostList.astro'
+import { getAllContent, groupByYear } from '@/lib/posts'
 
-export const prerender = true
-
-const allPosts = [...(await getBlogCollection()), ...(await getBlogCollection('diary'))]
-const allPostsByDate = sortMDByDate(allPosts)
-const allPostsByYear = groupCollectionsByYear<'blog' | 'diary'>(allPostsByDate)
-
-const meta = {
-  description: 'A list of all the years of creating my posts',
-  title: 'Archives'
-}
+const all = await getAllContent()
+const byYear = groupByYear(all)
 ---
 
-<PageLayout {meta}>
-  <Button title='Back' href='/blog' variant='back' />
+<BaseLayout title='Archives' description='按年份归档的全部文章、周记与笔记。'>
+  <main class='stage'>
+    <div class='paper'>
+      <header class='page-head'>
+        <h1 class='page-title'>Archives</h1>
+        <p class='page-desc'>共收录 {all.length} 篇内容（含 Blog、Diary 与 Note）。</p>
+        <div class='meta-row'>
+          <a class='sec-more' href='/tags'>全部标签 →</a>
+          <a class='sec-more' href='/search'>站内搜索 →</a>
+        </div>
+      </header>
 
-  <main class='mt-6 lg:mt-10'>
-    <div id='content-header' class='animate'>
-      <h1 class='mb-6 text-3xl font-medium'>Archives</h1>
-    </div>
-
-    {allPosts.length === 0 && <p>No posts yet.</p>}
-
-    <section id='content' class='animate' aria-label='Blog post list'>
       {
-        allPostsByYear.map(([year, posts]) => (
-          <div class='relative mt-20'>
-            <h2
-              class='absolute -start-6 -top-16 z-0 text-9xl font-bold text-transparent opacity-12 dark:opacity-25'
-              style='-webkit-text-stroke-width:2px;-webkit-text-stroke-color:hsl(var(--foreground)/var(--un-text-opacity))'
-            >
-              <samp>{year}</samp>
-            </h2>
-            <p class='px-5 text-muted-foreground'>
-              {posts.length} post{posts.length > 1 && 's'}
-            </p>
-            <ul class='flex flex-col text-start'>
-              {posts.map((p) => (
-                <PostPreview post={p} class='border-0 bg-transparent py-2' />
-              ))}
-            </ul>
-          </div>
+        byYear.map(([year, entries]) => (
+          <section class='sec-block'>
+            <div class='sec-head'>
+              <h2 class='sec-title' id={`year-${year}`}>
+                {year}
+              </h2>
+              <span class='sec-more'>{entries.length} 篇</span>
+            </div>
+            <PostList posts={entries} showCollection={true} />
+          </section>
         ))
       }
-    </section>
+
+      <Footer />
+    </div>
   </main>
-</PageLayout>
+</BaseLayout>

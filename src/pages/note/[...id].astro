@@ -1,265 +1,163 @@
 ---
-import { Image } from 'astro:assets'
-import { render, type CollectionEntry } from 'astro:content'
-import { getCollection } from 'astro:content'
-import PageLayout from '@/layouts/ContentLayout.astro'
-import NoteSidebar from '@/components/notes/NoteSidebar.astro'
-import { Comment, PageInfo } from '@/components/waline'
-import { Button, Icon } from 'astro-pure/user'
+import { render } from 'astro:content'
 
-export const prerender = true
+import ArticleLayout from '@/layouts/ArticleLayout.astro'
+import {
+  getAllBlogPosts,
+  getAllNotes,
+  getEntryUrl,
+  NOTE_STATUS_LABELS,
+  NOTE_TYPE_LABELS,
+  type BlogEntry,
+  type NoteEntry
+} from '@/lib/posts'
 
 export async function getStaticPaths() {
-  const notes = await getCollection('note')
-  return notes.map((entry) => ({
-    params: { id: entry.id },
-    props: { entry }
+  const [notes, blogs] = await Promise.all([getAllNotes(), getAllBlogPosts()])
+  const noteById = new Map(notes.map((n) => [n.id, n]))
+  const blogById = new Map(blogs.map((b) => [b.id, b]))
+
+  return notes.map((note, index) => ({
+    params: { id: note.id },
+    props: {
+      note,
+      prev: notes[index + 1],
+      next: notes[index - 1],
+      relatedBlogEntries: (note.data.relatedBlog ?? [])
+        .map((id) => blogById.get(id))
+        .filter((item): item is BlogEntry => Boolean(item)),
+      relatedNoteEntries: (note.data.relatedNote ?? [])
+        .map((id) => noteById.get(id))
+        .filter((item): item is NoteEntry => Boolean(item))
+    }
   }))
 }
 
-type Props = {
-  entry: CollectionEntry<'note'>
+interface Props {
+  note: NoteEntry
+  prev?: NoteEntry
+  next?: NoteEntry
+  relatedBlogEntries: BlogEntry[]
+  relatedNoteEntries: NoteEntry[]
 }
 
-const { entry } = Astro.props
-const { Content, headings } = await render(entry)
-
-const {
-  title,
-  description,
-  accentColor,
-  heroImage,
-  date,
-  updatedDate,
-  tags,
-  type,
-  status,
-  draft: isDraft,
-  comment: enableComment,
-  relatedBlog,
-  relatedNote,
-  source
-} = entry.data
-
-let relatedBlogPosts: CollectionEntry<'blog'>[] = []
-if (relatedBlog && relatedBlog.length > 0) {
-  const allBlogPosts = await getCollection('blog')
-  relatedBlogPosts = allBlogPosts.filter((post) => relatedBlog.includes(post.id))
-}
-
-let relatedNoteEntries: CollectionEntry<'note'>[] = []
-if (relatedNote && relatedNote.length > 0) {
-  const allNotes = await getCollection('note')
-  relatedNoteEntries = allNotes.filter(
-    (note) => relatedNote.includes(note.id) && note.id !== entry.id
-  )
-}
-
-const statusLabels: Record<string, string> = {
-  'in-progress': '🚧 In Progress',
-  incomplete: '⏸️ Incomplete',
-  ready: '✅ Ready',
-  archived: '📦 Archived'
-}
-
-const typeLabels: Record<string, string> = {
-  note: '📝 Note',
-  snippet: '💡 Snippet',
-  draft: '✏️ Draft',
-  idea: '🔮 Idea',
-  research: '🔬 Research',
-  reference: '📚 Reference'
-}
-
-const socialImage = heroImage
-  ? typeof heroImage.src === 'string'
-    ? heroImage.src
-    : heroImage.src.src
-  : undefined
-const meta = {
-  title,
-  description: description || title,
-  ogImage: socialImage
-}
-const primaryColor = accentColor ?? heroImage?.color ?? 'hsl(var(--primary) / var(--un-text-opacity))'
+const { note, prev, next, relatedBlogEntries, relatedNoteEntries } = Astro.props
+const { Content, headings, remarkPluginFrontmatter } = await render(note)
+const badge = `${NOTE_TYPE_LABELS[note.data.type]} · ${NOTE_STATUS_LABELS[note.data.status]}`
+const hasRelated = relatedBlogEntries.length > 0 || relatedNoteEntries.length > 0
 ---
 
-<PageLayout {meta} highlightColor={primaryColor} back='/note'>
-  <div slot='header' class='animate gap-y-4'>
-    {
-      heroImage && (
-        <div class='relative mb-6'>
-          <Image
-            alt={heroImage.alt || title}
-            class='h-auto w-full max-w-[65ch] rounded-2xl object-contain'
-            fetchpriority='high'
-            loading='eager'
-            {...heroImage}
-          />
-        </div>
-      )
-    }
+<ArticleLayout
+  title={note.data.title}
+  description={note.data.description}
+  ogImage={note.data.heroImage?.src.src}
+  isArticle={true}
+  date={note.data.date}
+  updatedDate={note.data.updatedDate}
+  readingTime={remarkPluginFrontmatter?.minutesRead as string | undefined}
+  tags={note.data.tags}
+  tagBase='/note/tags'
+  backHref='/note'
+  backLabel='返回 Note'
+  badge={badge}
+  headings={headings}
+  prev={prev ? { title: prev.data.title, href: getEntryUrl(prev) } : undefined}
+  next={next ? { title: next.data.title, href: getEntryUrl(next) } : undefined}
+  comment={note.data.comment}
+>
+  {
+    note.data.source && (
+      <p class='note-source'>
+        参考来源：
+        <a href={note.data.source} target='_blank' rel='noopener noreferrer'>
+          {note.data.source}
+        </a>
+      </p>
+    )
+  }
+  <Content />
 
-    <div class='mb-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground'>
-      <span class='rounded-md bg-muted px-2 py-1'>{typeLabels[type] || type}</span>
-      <span class='rounded-md bg-muted px-2 py-1'>{statusLabels[status] || status}</span>
-      {
-        tags.length > 0 && (
-          <>
-            <span>·</span>
-            {tags.map((tag) => (
-              <a
-                href={`/note/tags/${tag}`}
-                class='rounded-md border border-border px-2 py-1 transition hover:border-foreground/20'
-              >
-                {tag}
+  {
+    hasRelated && (
+      <section class='note-related' aria-label='相关内容'>
+        <h2 class='note-related-title'>相关阅读</h2>
+        <ul class='note-related-list'>
+          {relatedBlogEntries.map((item) => (
+            <li>
+              <a href={getEntryUrl(item)}>
+                <span class='note-related-kind'>Blog</span>
+                <span>{item.data.title}</span>
               </a>
-            ))}
-          </>
-        )
-      }
-    </div>
+            </li>
+          ))}
+          {relatedNoteEntries.map((item) => (
+            <li>
+              <a href={getEntryUrl(item)}>
+                <span class='note-related-kind'>Note</span>
+                <span>{item.data.title}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+</ArticleLayout>
 
-    <h1 class='mb-4 text-3xl font-bold leading-tight sm:text-4xl'>{title}</h1>
+<style>
+  .note-source {
+    margin: 0 0 1.4rem;
+    padding: 0.65rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--surface-2);
+    font-size: 0.84rem;
+    word-break: break-all;
+  }
 
-    {description && <p class='text-lg text-muted-foreground'>{description}</p>}
+  .note-related {
+    margin-top: 2.2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+  }
 
-    {!isDraft && <PageInfo comment={enableComment} class='mt-2 italic' />}
+  .note-related-title {
+    margin: 0 0 0.75rem !important;
+    padding: 0 !important;
+    border: 0 !important;
+    font-family: var(--font-mono) !important;
+    font-size: 0.78rem !important;
+    letter-spacing: 0.04em;
+    color: var(--ink-3) !important;
+  }
 
-    <div class='mt-4 flex flex-wrap items-center gap-4 text-sm text-muted-foreground'>
-      <div class='flex items-center gap-2'>
-        <Icon name='calendar' />
-        <time datetime={date.toISOString()}>
-          {
-            date.toLocaleDateString('zh-CN', {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric'
-            })
-          }
-        </time>
-      </div>
-      {
-        updatedDate && (
-          <div class='flex items-center gap-2'>
-            <Icon name='calendar' />
-            <span>
-              Updated{' '}
-              {updatedDate.toLocaleDateString('zh-CN', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
-              })}
-            </span>
-          </div>
-        )
-      }
-    </div>
+  .note-related-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
 
-    {
-      source && (
-        <div class='mt-4 flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-sm'>
-          <span class='mt-0.5 shrink-0 text-muted-foreground'>🔗</span>
-          <div>
-            <span class='text-muted-foreground'>Source: </span>
-            <a href={source} target='_blank' rel='noopener noreferrer' class='hover:underline'>
-              {source}
-            </a>
-          </div>
-        </div>
-      )
-    }
-  </div>
+  .note-related-list a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.88rem;
+    text-decoration: none;
+  }
 
-  <NoteSidebar
-    slot='sidebar'
-    {headings}
-    {type}
-    {status}
-    {tags}
-    {date}
-    {updatedDate}
-    {source}
-    relatedNotes={relatedNoteEntries}
-  />
+  .note-related-list a:hover {
+    text-decoration: underline;
+  }
 
-  <article class='prose prose-pure dark:prose-invert max-w-none'>
-    <Content />
-  </article>
-
-  <div slot='bottom' class='animate mt-8 border-t border-border pt-6'>
-    {(relatedBlogPosts.length > 0 || relatedNoteEntries.length > 0) && (
-      <>
-        <h2 class='mb-4 text-xl font-semibold'>Related Content</h2>
-
-        {relatedBlogPosts.length > 0 && (
-          <div class='mb-6'>
-            <h3 class='mb-3 flex items-center gap-2 text-sm font-medium text-muted-foreground'>
-              <span>📰</span>
-              Blog Posts
-            </h3>
-            <ul class='space-y-2'>
-              {relatedBlogPosts.map((post) => (
-                <li>
-                  <a
-                    href={`/blog/${post.id}`}
-                    class='block rounded-lg border border-border bg-card p-3 transition hover:border-foreground/20'
-                    data-astro-prefetch
-                  >
-                    <div class='font-medium'>{post.data.title}</div>
-                    {post.data.description && (
-                      <p class='mt-1 text-sm text-muted-foreground'>{post.data.description}</p>
-                    )}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {relatedNoteEntries.length > 0 && (
-          <div class='mb-6'>
-            <h3 class='mb-3 flex items-center gap-2 text-sm font-medium text-muted-foreground'>
-              <span>🗂️</span>
-              Related Notes
-            </h3>
-            <ul class='space-y-2'>
-              {relatedNoteEntries.map((note) => (
-                <li>
-                  <a
-                    href={`/note/${note.id}`}
-                    class='block rounded-lg border border-border bg-card p-3 transition hover:border-foreground/20'
-                    data-astro-prefetch
-                  >
-                    <div class='flex items-center gap-2'>
-                      <span class='font-medium'>{note.data.title}</span>
-                      <span class='text-xs text-muted-foreground'>
-                        {typeLabels[note.data.type] || note.data.type}
-                      </span>
-                    </div>
-                    {note.data.description && (
-                      <p class='mt-1 text-sm text-muted-foreground'>{note.data.description}</p>
-                    )}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </>
-    )}
-
-    <div class='flex items-start justify-between gap-4 border-t border-border pt-6'>
-      <div class='text-sm text-muted-foreground'>
-        <p class='mb-2 flex items-center gap-2'>
-          <span class='shrink-0'>🗂️</span>
-          <span>This is a {typeLabels[type]?.toLowerCase() || type} in the knowledge base.</span>
-        </p>
-        <p class='text-xs'>Content may be incomplete or work-in-progress.</p>
-      </div>
-      <Button title='← Back' href='/note' variant='back' />
-    </div>
-
-    {!isDraft && enableComment && <Comment class='mt-6' />}
-  </div>
-</PageLayout>
+  .note-related-kind {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    padding: 0.08rem 0.42rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink-3);
+  }
+</style>

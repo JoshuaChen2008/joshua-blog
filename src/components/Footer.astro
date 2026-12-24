@@ -1,0 +1,17 @@
+---
+import siteConfig from '@/site.config'
+
+const year = new Date().getFullYear()
+---
+
+<footer class='site-footer'>
+  <span>© {year} {siteConfig.author}</span>
+  <div class='footer-links'>
+    <a href='/archives'>Archives</a>
+    <a href='/tags'>Tags</a>
+    <a href='/terms'>Site Policy</a>
+    <a href='/rss.xml'>RSS</a>
+    <a href={siteConfig.githubUrl} target='_blank' rel='noopener noreferrer'>GitHub</a>
+    <a href='#top' id='backToTop'>Top ↑</a>
+  </div>
+</footer>

@@ -1,0 +1,103 @@
+---
+import ArticleLayout from '@/layouts/ArticleLayout.astro'
+
+interface TermPage {
+  title: string
+  description: string
+  updated: string
+  sections: { heading: string; body: string }[]
+}
+
+export function getStaticPaths() {
+  const pages: Record<string, TermPage> = {
+    'privacy-policy': {
+      title: 'Privacy Policy',
+      description: '本站的隐私与数据使用说明。',
+      updated: '2026-01-01',
+      sections: [
+        {
+          heading: '数据收集',
+          body: '本站为静态托管的个人博客，不主动收集任何个人身份信息。本地仅使用 localStorage 保存明暗主题偏好（joshua-blog-theme）。'
+        },
+        {
+          heading: '评论与第三方服务',
+          body: '若页面启用了 Waline 评论系统，您在发表评论时主动填写的昵称、邮箱与站点链接将由评论服务存储，用于展示评论及回复通知。'
+        }
+      ]
+    },
+    'terms-and-conditions': {
+      title: 'Terms and Conditions',
+      description: '访问与使用本站内容的条款说明。',
+      updated: '2026-01-01',
+      sections: [
+        {
+          heading: '内容使用',
+          body: '本站所载技术笔记、文章与代码示例仅供学习与交流参考。转载或引用时请保留署名与原文链接。'
+        },
+        {
+          heading: '条款更新',
+          body: '本站保留随时修订本条款的权利，更新后的条款自发布之日起生效。'
+        }
+      ]
+    },
+    copyright: {
+      title: 'Copyright',
+      description: '原创文章与代码片段的版权与许可声明。',
+      updated: '2026-01-01',
+      sections: [
+        {
+          heading: '许可协议',
+          body: '除另有注明外，本站原创文字内容采用 CC BY-NC-SA 4.0 协议共享：允许署名、非商业用途的分享与演绎，并需以相同方式共享。'
+        },
+        {
+          heading: '第三方素材',
+          body: '文中引用的论文图表、开源项目截图与第三方图标版权归各自原作者所有。'
+        }
+      ]
+    },
+    disclaimer: {
+      title: 'Disclaimer',
+      description: '技术实践与外部链接的免责声明。',
+      updated: '2026-01-01',
+      sections: [
+        {
+          heading: '准确性说明',
+          body: '本站记录个人学习与工程实践过程，尽管力求准确，但仍可能随工具版本演进而过时，请结合官方文档验证。'
+        },
+        {
+          heading: '外部链接',
+          body: '本站包含指向外部网站与友链站点的链接，外部站点的内容与隐私实践由其各自维护者负责。'
+        }
+      ]
+    }
+  }
+
+  return Object.entries(pages).map(([slug, page]) => ({
+    params: { slug },
+    props: { page }
+  }))
+}
+
+interface Props {
+  page: TermPage
+}
+
+const { page } = Astro.props
+---
+
+<ArticleLayout
+  title={page.title}
+  description={page.description}
+  date={page.updated}
+  backHref='/terms'
+  backLabel='返回 Terms'
+>
+  {
+    page.sections.map((sec) => (
+      <>
+        <h2>{sec.heading}</h2>
+        <p>{sec.body}</p>
+      </>
+    ))
+  }
+</ArticleLayout>

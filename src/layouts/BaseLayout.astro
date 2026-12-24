@@ -1,111 +1,145 @@
 ---
-import { Footer, Header, ThemeProvider } from 'astro-pure/components/basic'
-import type { SiteMeta } from 'astro-pure/types'
-import BaseHead from '@/components/BaseHead.astro'
-import config from '@/site-config'
-import { ViewCounter } from '@/components/waline'
+import '@/styles/global.css'
+import 'katex/dist/katex.min.css'
 
-// Import the global.css file here so that it is included on
-// all pages through the use of the <BaseLayout /> component.
-import '@/assets/styles/global.css'
-import '@/assets/styles/app.css'
+import Header from '@/components/Header.astro'
+import SceneCanvas from '@/components/SceneCanvas.astro'
+import SvgSprite from '@/components/SvgSprite.astro'
+import siteConfig from '@/site.config'
 
 interface Props {
-  meta: SiteMeta
-  highlightColor?: string
-  highlightTone?: 'default' | 'soft'
+  title?: string
+  description?: string
+  ogImage?: string
+  ogType?: 'website' | 'article'
+  isHome?: boolean
 }
 
 const {
-  meta: { articleDate, description = config.description, ogImage, title },
-  highlightColor,
-  highlightTone = 'default',
-  ...props
+  title,
+  description = siteConfig.description,
+  ogImage,
+  ogType = 'website',
+  isHome = false
 } = Astro.props
 
-const highlightGradientClass =
-  highlightTone === 'soft'
-    ? 'pointer-events-none absolute start-0 top-0 z-0 h-[65vh] w-full opacity-[0.12] dark:opacity-[0.10]'
-    : 'pointer-events-none absolute start-0 top-0 z-0 h-screen w-full opacity-25'
+const pageTitle = title ? `${title} · ${siteConfig.siteTitle}` : siteConfig.siteTitle
+const canonicalURL = new URL(Astro.url.pathname, siteConfig.siteUrl)
+const resolvedOgImage = new URL(ogImage || siteConfig.socialCard, siteConfig.siteUrl).href
 ---
 
-<html lang={config.locale.lang}>
+<!doctype html>
+<html lang='zh-CN' data-theme='dark'>
   <head>
-    <BaseHead {articleDate} {description} {ogImage} {title} />
-    <ThemeProvider />
+    <meta charset='UTF-8' />
+    <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+    <meta name='color-scheme' content='dark light' />
+    <title>{pageTitle}</title>
+    <meta name='description' content={description} />
+    <link rel='canonical' href={canonicalURL.href} />
+    <link rel='icon' href={siteConfig.favicon} />
+    <link rel='icon' type='image/png' sizes='32x32' href='/favicon/favicon-32x32.png' />
+    <link rel='icon' type='image/png' sizes='16x16' href='/favicon/favicon-16x16.png' />
+    <link rel='apple-touch-icon' sizes='180x180' href='/favicon/apple-touch-icon.png' />
+    <link rel='manifest' href='/favicon/site.webmanifest' />
+    <link rel='alternate' type='application/rss+xml' title={siteConfig.siteTitle} href='/rss.xml' />
+
+    <meta property='og:type' content={ogType} />
+    <meta property='og:title' content={pageTitle} />
+    <meta property='og:description' content={description} />
+    <meta property='og:url' content={canonicalURL.href} />
+    <meta property='og:image' content={resolvedOgImage} />
+
+    <meta name='twitter:card' content='summary_large_image' />
+    <meta name='twitter:title' content={pageTitle} />
+    <meta name='twitter:description' content={description} />
+    <meta name='twitter:image' content={resolvedOgImage} />
+
+    <link rel='preconnect' href='https://fonts.googleapis.com' />
+    <link rel='preconnect' href='https://fonts.gstatic.com' crossorigin />
+    <link
+      href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400&family=Noto+Serif+SC:wght@400;500;600&display=swap'
+      rel='stylesheet'
+    />
+
     <script is:inline>
       ;(function () {
         try {
-          if (location.pathname !== '/') return
-          var rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          var played = sessionStorage.getItem('introPlayed') === '1'
-          if (!rm && !played) document.documentElement.classList.add('intro-playing')
-        } catch (e) {}
+          const saved = localStorage.getItem('joshua-blog-theme')
+          const theme = saved === 'light' || saved === 'dark' ? saved : 'dark'
+          document.documentElement.setAttribute('data-theme', theme)
+        } catch {
+          document.documentElement.setAttribute('data-theme', 'dark')
+        }
       })()
     </script>
   </head>
+  <body id='top'>
+    <SvgSprite />
+    <SceneCanvas />
+    <Header isHome={isHome} />
+    <slot />
 
-  <body class='flex justify-center bg-background text-foreground' {...props}>
-    {
-      highlightColor && (
-        <div
-          id='highlight-gradient'
-          class={highlightGradientClass}
-          style={`background-image:linear-gradient(${highlightColor},transparent)`}
-        />
-      )
-    }
-    <div
-      id='main-container'
-      class='relative z-10 w-full max-w-[70rem] min-h-[100dvh] flex flex-col justify-between'
-    >
-      <Header />
-      <div class='flex-1 w-full'>
-        <slot />
-      </div>
-      <Footer />
-    </div>
-
-    <ViewCounter />
-
-    {/* Set highlight color */}
-    <style define:vars={{ highlightColor }}>
-      :global(.highlight) {
-        --highlight-fg: color-mix(
-          in srgb,
-          var(--highlightColor) 40%,
-          hsl(var(--foreground)/var(--un-text-opacity, 1))
-        );
-        color: var(--highlight-fg, hsl(var(--primary) / var(--un-text-opacity))) !important;
-      }
-      :global(.highlight-bg) {
-        background-color: var(
-          --highlightColor,
-          hsl(var(--primary) / var(--un-text-opacity))
-        ) !important;
-      }
-
-      /* Extend safe area for some special screens
-       * https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env
-       * https://webkit.org/blog/7929/designing-websites-for-iphone-x/
-       */
-      #main-container {
-        padding-top: env(safe-area-inset-top);
-        padding-left: calc(1rem + env(safe-area-inset-left));
-        padding-right: calc(1rem + env(safe-area-inset-right));
-      }
-      @media (min-width: 640px) {
-        #main-container {
-          padding-left: calc(1.75rem + env(safe-area-inset-left));
-          padding-right: calc(1.75rem + env(safe-area-inset-right));
+    <script>
+      async function copyTextSafe(text: string): Promise<boolean> {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text)
+            return true
+          }
+        } catch {}
+        try {
+          const ta = document.createElement('textarea')
+          ta.value = text
+          ta.setAttribute('readonly', '')
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          const ok = document.execCommand('copy')
+          ta.remove()
+          return ok
+        } catch {
+          return false
         }
       }
-      @media (min-width: 1024px) {
-        #main-container {
-          padding-left: calc(2.5rem + env(safe-area-inset-left));
-          padding-right: calc(2.5rem + env(safe-area-inset-right));
+
+      document.addEventListener('click', (e) => {
+        const target = e.target instanceof Element ? e.target : null
+        if (!target) return
+
+        const copyBtn = target.closest<HTMLButtonElement>('.code-frame button.copy')
+        if (copyBtn) {
+          const code = copyBtn.dataset.code ?? ''
+          const timeout = Number(copyBtn.dataset.timeout || '2000')
+          copyTextSafe(code).then((ok) => {
+            if (!ok) return
+            copyBtn.classList.add('copied')
+            window.setTimeout(() => copyBtn.classList.remove('copied'), timeout)
+          })
+          return
         }
-      }
-    </style>
+
+        const collapseBtn = target.closest<HTMLButtonElement>('.code-frame button.collapse-toggle')
+        if (collapseBtn) {
+          collapseBtn.closest('.code-frame')?.classList.toggle('collapsed')
+          return
+        }
+
+        const spoiler = target.closest<HTMLElement>('.spoiler')
+        if (spoiler) {
+          spoiler.classList.toggle('is-revealed')
+        }
+      })
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        const spoiler = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('.spoiler') : null
+        if (spoiler) {
+          e.preventDefault()
+          spoiler.classList.toggle('is-revealed')
+        }
+      })
+    </script>
   </body>
 </html>

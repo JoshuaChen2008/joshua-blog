@@ -1,0 +1,163 @@
+---
+import siteConfig from '@/site.config'
+
+interface Props {
+  isHome?: boolean
+}
+
+const { isHome = false } = Astro.props
+const pathname = Astro.url.pathname.replace(/\/+$/, '') || '/'
+
+function isCurrent(href: string) {
+  if (href === '/blog') return pathname === '/blog' || pathname.startsWith('/blog/')
+  return pathname === href || pathname.startsWith(`${href}/`)
+}
+---
+
+<header
+  class:list={['site-header', { 'is-docked': !isHome }]}
+  id='siteHeader'
+  data-home={isHome ? '1' : '0'}
+>
+  <div class='header-inner'>
+    <a class='brand' href='/'>
+      <span class='brand-dot' aria-hidden='true'></span>
+      {siteConfig.title}
+    </a>
+
+    <nav class='nav-wrap' aria-label='主导航'>
+      <div class='nav-links'>
+        {
+          siteConfig.nav.map((item) => (
+            <a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+              {item.title}
+            </a>
+          ))
+        }
+      </div>
+
+      <div class='nav-tools'>
+        <a class='icon-btn' href='/search' aria-label='搜索文章' title='搜索'>
+          <svg class='ico' aria-hidden='true'><use href='#ico-search'></use></svg>
+        </a>
+        <button
+          type='button'
+          class='icon-btn'
+          id='themeToggle'
+          aria-label='切换昼夜主题'
+          title='切换昼夜主题'
+        >
+          <svg class='ico theme-icon-sun' aria-hidden='true'><use href='#ico-sun'></use></svg>
+          <svg class='ico theme-icon-moon' aria-hidden='true'><use href='#ico-moon'></use></svg>
+        </button>
+        <button
+          type='button'
+          class='icon-btn mobile-menu-btn'
+          id='mobileMenuBtn'
+          aria-label='打开导航菜单'
+          aria-expanded='false'
+          aria-controls='mobileDrawer'
+        >
+          <svg class='ico menu-ico-open' aria-hidden='true'><use href='#ico-menu'></use></svg>
+          <svg class='ico menu-ico-close' aria-hidden='true'><use href='#ico-close'></use></svg>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<nav class='mobile-drawer' id='mobileDrawer' aria-label='移动端导航'>
+  {
+    siteConfig.nav.map((item) => (
+      <a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>
+        {item.title}
+      </a>
+    ))
+  }
+  <a href='/archives' aria-current={pathname === '/archives' ? 'page' : undefined}>Archives</a>
+  <a href='/tags' aria-current={pathname.startsWith('/tags') ? 'page' : undefined}>Tags</a>
+  <a href='/search' aria-current={pathname === '/search' ? 'page' : undefined}>Search</a>
+</nav>
+
+<style>
+  :global([data-theme='dark']) .theme-icon-moon {
+    display: none;
+  }
+  :global([data-theme='light']) .theme-icon-sun {
+    display: none;
+  }
+  .menu-ico-close {
+    display: none;
+  }
+  .mobile-menu-btn[aria-expanded='true'] .menu-ico-open {
+    display: none;
+  }
+  .mobile-menu-btn[aria-expanded='true'] .menu-ico-close {
+    display: inline-block;
+  }
+</style>
+
+<script>
+  const header = document.getElementById('siteHeader')
+  const toggleBtn = document.getElementById('themeToggle')
+  const menuBtn = document.getElementById('mobileMenuBtn')
+  const drawer = document.getElementById('mobileDrawer')
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+      const next = cur === 'dark' ? 'light' : 'dark'
+      document.documentElement.setAttribute('data-theme', next)
+      try {
+        localStorage.setItem('joshua-blog-theme', next)
+      } catch {}
+    })
+  }
+
+  if (menuBtn && drawer) {
+    const setOpen = (open: boolean) => {
+      drawer.classList.toggle('is-open', open)
+      menuBtn.setAttribute('aria-expanded', String(open))
+      menuBtn.setAttribute('aria-label', open ? '关闭导航菜单' : '打开导航菜单')
+    }
+
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation()
+      setOpen(!drawer.classList.contains('is-open'))
+    })
+
+    drawer.addEventListener('click', (e) => {
+      if (e.target instanceof Element && e.target.closest('a')) {
+        setOpen(false)
+      }
+    })
+
+    document.addEventListener('click', (e) => {
+      if (!drawer.classList.contains('is-open')) return
+      const target = e.target instanceof Node ? e.target : null
+      if (target && !drawer.contains(target) && !menuBtn.contains(target)) {
+        setOpen(false)
+      }
+    })
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && drawer.classList.contains('is-open')) {
+        setOpen(false)
+        menuBtn.focus()
+      }
+    })
+  }
+
+  if (header && header.getAttribute('data-home') === '1') {
+    const syncDock = () => {
+      const paper = document.getElementById('homePaper')
+      const top = paper
+        ? paper.getBoundingClientRect().top
+        : Math.max(460, window.innerHeight * 0.68) - window.scrollY
+      header.classList.toggle('is-docked', top <= 56)
+    }
+    window.addEventListener('scroll', syncDock, { passive: true })
+    window.addEventListener('resize', syncDock, { passive: true })
+    syncDock()
+  }
+</script>

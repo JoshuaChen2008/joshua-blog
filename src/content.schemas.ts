@@ -3,14 +3,13 @@ import { z } from 'astro/zod'
 
 function removeDupsAndLowerCase(array: string[]) {
   if (!array.length) return array
-  const lowercaseItems = array.map((str) => str.toLowerCase())
-  return Array.from(new Set(lowercaseItems))
+  return Array.from(new Set(array.map((str) => str.toLowerCase())))
 }
 
 export const postSchema = ({ image }: SchemaContext) =>
   z.object({
-    title: z.string().max(60),
-    description: z.string().max(160),
+    title: z.string().max(80),
+    description: z.string().max(220),
     publishDate: z.coerce.date(),
     updatedDate: z.coerce.date().optional(),
     heroImage: z
@@ -54,6 +53,6 @@ export const noteSchema = ({ image }: SchemaContext) =>
     translationKey: z.string().optional(),
     relatedBlog: z.array(z.string()).optional(),
     relatedNote: z.array(z.string()).optional(),
-    source: z.string().url().optional(),
+    source: z.url().optional(),
     comment: z.boolean().default(true)
   })

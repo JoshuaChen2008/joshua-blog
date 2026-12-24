@@ -1,0 +1,70 @@
+---
+import {
+  COLLECTION_LABELS,
+  formatDate,
+  getEntryPublishDate,
+  getEntryUrl,
+  NOTE_STATUS_LABELS,
+  type AnyEntry
+} from '@/lib/posts'
+
+interface Props {
+  posts: AnyEntry[]
+  showExcerpt?: boolean
+  showCollection?: boolean
+  showNoteStatus?: boolean
+  emptyText?: string
+}
+
+const {
+  posts,
+  showExcerpt = false,
+  showCollection = true,
+  showNoteStatus = false,
+  emptyText = '暂无文章。'
+} = Astro.props
+---
+
+{
+  posts.length === 0 ? (
+    <p class='empty-state'>{emptyText}</p>
+  ) : (
+    <ul class='post-list'>
+      {posts.map((post) => {
+        const dateStr = formatDate(getEntryPublishDate(post))
+        const href = getEntryUrl(post)
+        const rightMeta =
+          showNoteStatus && post.collection === 'note'
+            ? NOTE_STATUS_LABELS[post.data.status]
+            : showCollection
+              ? COLLECTION_LABELS[post.collection]
+              : ''
+
+        return (
+          <li class='post-item'>
+            <a class='post-link' href={href}>
+              <time class='post-date' datetime={dateStr}>
+                {dateStr}
+              </time>
+              <span class='post-main'>
+                <span class='post-name'>{post.data.title}</span>
+                {showExcerpt && post.data.description && (
+                  <span class='post-excerpt'>{post.data.description}</span>
+                )}
+              </span>
+              {rightMeta && <span class='post-cat'>{rightMeta}</span>}
+            </a>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+<style>
+  .empty-state {
+    margin: 1rem 0 0;
+    color: var(--ink-3);
+    font-size: 0.9rem;
+  }
+</style>

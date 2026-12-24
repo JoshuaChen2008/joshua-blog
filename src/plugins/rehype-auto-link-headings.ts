@@ -3,11 +3,12 @@ import { visit } from 'unist-util-visit'
 
 const headingRank = (tag: string) => /^h[1-6]$/.test(tag)
 
-// Add # link to headings
+// Add accessible anchor link to headings; `#` glyph is rendered via CSS ::before
+// so Astro's extracted `headings[].text` and copied heading text stay clean.
 export default function rehypeAutolinkHeadings({
   properties = { ariaHidden: 'true', tabIndex: -1 },
-  behavior = 'prepend',
-  content = { type: 'text', value: '#' } as ElementContent
+  behavior = 'append',
+  content = [] as ElementContent | ElementContent[]
 } = {}) {
   return (tree: Root) => {
     visit(tree, 'element', (node: Element) => {
@@ -16,7 +17,6 @@ export default function rehypeAutolinkHeadings({
           type: 'element',
           tagName: 'a',
           properties: { ...properties, href: `#${node.properties.id.toString()}` },
-          // children: Array.isArray(content) ? content : [content]
           children: Array.isArray(content)
             ? content
             : typeof content === 'object' && content.type

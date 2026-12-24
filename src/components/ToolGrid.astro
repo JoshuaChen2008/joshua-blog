@@ -1,0 +1,121 @@
+---
+export interface ToolItem {
+  name: string
+  description: string
+  href: string
+  svg: string
+}
+
+interface Props {
+  title: string
+  tools: ToolItem[]
+}
+
+const { title, tools } = Astro.props
+---
+
+<div class='tool-group'>
+  <h3 class='tool-group-title'>{title}</h3>
+  <div class='tool-grid'>
+    {
+      tools.map((tool) => (
+        <a
+          class='tool-card'
+          href={tool.href}
+          target='_blank'
+          rel='noopener noreferrer'
+        >
+          <span class='tool-icon' aria-hidden='true' set:html={tool.svg} />
+          <span class='tool-info'>
+            <span class='tool-name'>{tool.name}</span>
+            <span class='tool-desc'>{tool.description}</span>
+          </span>
+        </a>
+      ))
+    }
+  </div>
+</div>
+
+<style>
+  .tool-group {
+    margin: 1.35rem 0 1.65rem;
+  }
+
+  .tool-group-title {
+    margin: 0 0 0.75rem !important;
+    font-family: var(--font-mono);
+    font-size: 0.78rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.04em;
+    color: var(--ink-3) !important;
+  }
+
+  .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+  }
+
+  .tool-card {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.75rem 0.95rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--surface);
+    text-decoration: none !important;
+    transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+  }
+
+  .tool-card:hover {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+  }
+
+  .tool-icon {
+    width: 34px;
+    height: 34px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background-color: var(--surface-2);
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: var(--ink);
+  }
+
+  .tool-icon :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .tool-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.35;
+  }
+
+  .tool-name {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .tool-desc {
+    font-size: 0.78rem;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 640px) {
+    .tool-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

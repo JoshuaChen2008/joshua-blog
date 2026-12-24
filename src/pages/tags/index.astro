@@ -1,49 +1,35 @@
 ---
-import { getBlogCollection, getUniqueTagsWithCount } from 'astro-pure/server'
-import { Button } from 'astro-pure/user'
-import { cn } from 'astro-pure/utils'
-import PageLayout from '@/layouts/BaseLayout.astro'
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import Footer from '@/components/Footer.astro'
+import { getAllContent, getTagCounts } from '@/lib/posts'
 
-const allPosts = [...(await getBlogCollection()), ...(await getBlogCollection('diary'))]
-const allTags = getUniqueTagsWithCount(allPosts)
-
-const meta = {
-  description: "A list of all the topics I've written about in my posts",
-  title: 'All Tags'
-}
+const all = await getAllContent()
+const tags = getTagCounts(all)
 ---
 
-<PageLayout {meta}>
-  <Button title='Back' href='/blog' variant='back' />
-  <main class='mt-6 lg:mt-10'>
-    <div id='content-header' class='animate'>
-      <h1 class='mb-6 text-3xl font-medium'>Tags</h1>
-    </div>
+<BaseLayout title='Tags' description='全站标签索引'>
+  <main class='stage'>
+    <div class='paper'>
+      <header class='page-head'>
+        <h1 class='page-title'>Tags</h1>
+        <p class='page-desc'>全站共 {tags.length} 个标签。</p>
+        <div class='meta-row'>
+          <a class='sec-more' href='/archives'>按年份归档 →</a>
+        </div>
+      </header>
 
-    <div id='content' class='animate'>
-      {
-        allTags.length > 0 ? (
-          <ul class='flex flex-wrap gap-4'>
-            {allTags.map(([tag, val]) => (
-              <li>
-                <Button
-                  href={`/tags/${tag}`}
-                  variant='pill'
-                  class={cn(
-                    'items-start gap-x-1',
-                    val > 2 ? 'rounded-xl px-3 py-1 text-xl' : val > 1 && 'text-lg'
-                  )}
-                >
-                  {tag}
-                  <span class={val > 2 ? 'text-base' : 'text-xs'}>{val}</span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>Any tag yet.</p>
-        )
-      }
+      <div class='chip-row'>
+        {
+          tags.map(([tag, count]) => (
+            <a class='chip' href={`/tags/${encodeURIComponent(tag)}`}>
+              <span>{tag}</span>
+              <span class='chip-count'>{count}</span>
+            </a>
+          ))
+        }
+      </div>
+
+      <Footer />
     </div>
   </main>
-</PageLayout>
+</BaseLayout>

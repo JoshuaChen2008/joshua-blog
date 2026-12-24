@@ -1,0 +1,521 @@
+---
+// Locked Dual-Theme Background Canvas:
+// - Dark Mode: Ultra-fast Uint32Array + 256x256 LUT 「雾岸静湖」 (3px Bayer starry sky + misty hills + swaying lake)
+// - Light Mode: Locked 06 asymmetric Perlin dot-matrix alpine mountains + swaying pine forest + 疏点微尘 (no sun, no snow)
+---
+
+<canvas class='scene-canvas' id='sceneCanvas' aria-hidden='true'></canvas>
+
+<script is:inline>
+  (function () {
+    'use strict'
+    const canvas = document.getElementById('sceneCanvas')
+    if (!canvas) return
+    const ctx = canvas.getContext('2d', { alpha: false })
+    if (!ctx) return
+
+    const TAU = Math.PI * 2
+    const reducedMotion = Boolean(
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+
+    function hash2(ix, iy) {
+      let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263)
+      n = (n ^ (n >>> 13)) * 1274126177
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295
+    }
+
+    function noise2(x, y) {
+      const ix = Math.floor(x)
+      const iy = Math.floor(y)
+      const fx = x - ix
+      const fy = y - iy
+      const ux = fx * fx * (3 - 2 * fx)
+      const uy = fy * fy * (3 - 2 * fy)
+      const a = hash2(ix, iy)
+      const b = hash2(ix + 1, iy)
+      const c = hash2(ix, iy + 1)
+      const d = hash2(ix + 1, iy + 1)
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+    }
+
+    function fbm2(x, y) {
+      return (
+        noise2(x, y) * 0.56 +
+        noise2(x * 2.03 + 7.1, y * 2.07 + 3.4) * 0.3 +
+        noise2(x * 4.11 + 19.3, y * 4.09 + 11.7) * 0.14
+      )
+    }
+
+    // ── Shared LUTs for Dark Mode 「雾岸静湖」 ──
+    const P_DARK = 3
+    const LUT_N = 256
+    const LUT_MASK = LUT_N - 1
+    const LUT_SCALE = LUT_N / 16
+    const NOISE_LUT = new Float32Array(LUT_N * LUT_N)
+    ;(function () {
+      const GRID = 16
+      const gVals = new Float32Array(GRID * GRID)
+      for (let gy = 0; gy < GRID; gy++) {
+        for (let gx = 0; gx < GRID; gx++) {
+          gVals[gy * GRID + gx] = hash2(gx * 37 + 11, gy * 53 + 29)
+        }
+      }
+      const scale = GRID / LUT_N
+      for (let y = 0; y < LUT_N; y++) {
+        const fy = y * scale
+        const iy0 = Math.floor(fy)
+        const iy1 = (iy0 + 1) & (GRID - 1)
+        const ty = fy - iy0
+        const uy = ty * ty * (3 - 2 * ty)
+        const r0 = iy0 * GRID
+        const r1 = iy1 * GRID
+        for (let x = 0; x < LUT_N; x++) {
+          const fx = x * scale
+          const ix0 = Math.floor(fx)
+          const ix1 = (ix0 + 1) & (GRID - 1)
+          const tx = fx - ix0
+          const ux = tx * tx * (3 - 2 * tx)
+          const a = gVals[r0 + ix0]
+          const b = gVals[r0 + ix1]
+          const c = gVals[r1 + ix0]
+          const d = gVals[r1 + ix1]
+          NOISE_LUT[y * LUT_N + x] = a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+        }
+      }
+    })()
+
+    const BAYER8_THR = new Float32Array(64)
+    const BAYER8_RAW = [
+      0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60,
+      28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15,
+      47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21
+    ]
+    for (let i = 0; i < 64; i++) BAYER8_THR[i] = (BAYER8_RAW[i] + 0.5) / 64
+
+    function hexToU32(hex) {
+      const r = parseInt(hex.slice(1, 3), 16)
+      const g = parseInt(hex.slice(3, 5), 16)
+      const b = parseInt(hex.slice(5, 7), 16)
+      return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+    }
+
+    const PAL_U32 = new Uint32Array(
+      ['#131312', '#1c1c1a', '#282825', '#3b3a35', '#5a5850', '#87847a', '#beb9ac'].map(hexToU32)
+    )
+    const STAR_U32 = new Uint32Array(8)
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 1) / 8) * 0.68
+      const r = Math.round(234 * a + 19 * (1 - a))
+      const g = Math.round(231 * a + 19 * (1 - a))
+      const b = Math.round(223 * a + 18 * (1 - a))
+      STAR_U32[i] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+    }
+    const POW175_LUT = new Float32Array(256)
+    for (let i = 0; i < 256; i++) POW175_LUT[i] = Math.pow(i / 255, 1.75)
+
+    // ── State ──
+    let width = 0
+    let height = 0
+    let theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+
+    // Dark offscreen buffer
+    const offCanvas = document.createElement('canvas')
+    let offCtx = null
+    let imgData = null
+    let out32 = null
+    let skyPixels = null
+    let gw = 1
+    let gh = 1
+    let horizonY = 1
+    let hillFarH = new Int16Array(1)
+    let hillNearH = new Int16Array(1)
+    let colGlow = new Float32Array(1)
+    let stars = []
+
+    // Light mode 06 mountains + swaying pines + 疏点微尘
+    const CELL_DAY = 5
+    let dayCols = 1
+    let dayRows = 1
+    const dayMtnCanvas = document.createElement('canvas')
+    let dayTrees = []
+    let dayMotes = []
+    let dayGroundDots = []
+
+    function ridgeHeight(nx, seed, amp) {
+      const n1 = noise2(nx * 3.3 + seed, 1.7)
+      const n2 = noise2(nx * 7.6 + seed * 1.9, 5.3)
+      const n3 = noise2(nx * 15.0 + seed * 3.1, 9.1)
+      const shape = Math.pow(n1 * 0.6 + n2 * 0.28 + n3 * 0.12, 1.22)
+      const valley = 0.66 + 0.34 * Math.pow(Math.abs(nx - 0.5) * 2, 1.25)
+      return shape * valley * amp
+    }
+
+    function buildDark() {
+      gw = Math.ceil(width / P_DARK)
+      gh = Math.ceil(height / P_DARK)
+      horizonY = Math.round(gh * 0.53)
+      offCanvas.width = gw
+      offCanvas.height = gh
+      offCtx = offCanvas.getContext('2d')
+      imgData = offCtx.createImageData(gw, gh)
+      out32 = new Uint32Array(imgData.data.buffer)
+
+      hillFarH = new Int16Array(gw)
+      hillNearH = new Int16Array(gw)
+      colGlow = new Float32Array(gw)
+      for (let x = 0; x < gw; x++) {
+        const nx = x / Math.max(1, gw)
+        const basin = 0.58 + 0.42 * Math.pow(Math.abs(nx - 0.5) * 2, 1.35)
+        const farV = (fbm2(nx * 3.4 + 2.1, 1.5) * 0.72 + 0.16) * basin
+        const nearV =
+          (fbm2(nx * 5.2 + 9.4, 4.2) * 0.65 + 0.1) *
+          (0.45 + 0.55 * Math.pow(Math.abs(nx - 0.5) * 2, 1.25))
+        hillFarH[x] = Math.round(farV * gh * 0.22)
+        hillNearH[x] = Math.round(nearV * gh * 0.135)
+        colGlow[x] = 0.76 + 0.24 * Math.exp(-Math.pow((nx - 0.5) * 2, 2) * 1.4)
+      }
+
+      skyPixels = new Uint32Array(horizonY * gw)
+      for (let y = 0; y < horizonY; y++) {
+        const ny = y / Math.max(1, horizonY)
+        const bRow = (y & 7) << 3
+        const yOff = y * gw
+        for (let x = 0; x < gw; x++) {
+          const dx = x / gw - 0.5
+          const mist = Math.pow(ny, 2.05) * 3.35 * (0.78 + 0.22 * Math.exp(-dx * dx * 3.0))
+          const farTop = horizonY - hillFarH[x]
+          const nearTop = horizonY - hillNearH[x]
+          let val = mist
+          if (y >= nearTop) {
+            const d = (y - nearTop) / Math.max(1, horizonY - nearTop)
+            val = Math.max(0.2, 0.72 - d * 0.42) + Math.pow(d, 2.4) * 0.45
+          } else if (y >= farTop) {
+            const d = (y - farTop) / Math.max(1, horizonY - farTop)
+            val = 1.85 - d * 0.65
+          }
+          const clamped = val < 0 ? 0 : val > 4 ? 4 : val
+          const lo = clamped | 0
+          const ci = lo < 4 && clamped - lo > BAYER8_THR[bRow | (x & 7)] ? lo + 1 : lo
+          skyPixels[yOff + x] = PAL_U32[ci]
+        }
+      }
+
+      stars = []
+      const maxStarRow = Math.round(gh * 0.44)
+      const count = Math.round((width * maxStarRow * P_DARK) / 14000)
+      for (let i = 0; i < count; i++) {
+        const sx = Math.min(
+          gw - 1,
+          Math.max(0, Math.round((0.03 + hash2(i * 19 + 1, 101) * 0.94) * gw))
+        )
+        const sy = Math.min(
+          maxStarRow - 1,
+          Math.max(0, Math.round((0.03 + Math.pow(hash2(i * 29 + 3, 107), 1.3) * 0.92) * maxStarRow))
+        )
+        stars.push({
+          idx: sy * gw + sx,
+          sy,
+          base: 0.2 + hash2(i * 41, 109) * 0.42,
+          speed: 0.24 + hash2(i * 53, 113) * 0.42,
+          ph: hash2(i * 61, 127) * TAU
+        })
+      }
+    }
+
+    function buildDay() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      dayCols = Math.ceil(width / CELL_DAY)
+      dayRows = Math.ceil(height / CELL_DAY)
+      dayMtnCanvas.width = Math.max(1, Math.floor(width * dpr))
+      dayMtnCanvas.height = Math.max(1, Math.floor(height * dpr))
+      const dCtx = dayMtnCanvas.getContext('2d')
+      dCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      dCtx.fillStyle = '#f4f2ec'
+      dCtx.fillRect(0, 0, width, height)
+
+      const mHorizonY = height * 0.68
+      const mHRow = Math.round(mHorizonY / CELL_DAY)
+      const buckets = Array.from({ length: 8 }, () => [])
+      const alphas = [0.11, 0.17, 0.24, 0.33, 0.43, 0.54, 0.66, 0.78]
+
+      for (let c = 0; c < dayCols; c++) {
+        const nx = (c + 0.5) / dayCols
+        const farR = Math.round((mHorizonY - height * 0.07 - ridgeHeight(nx, 11.4, height * 0.27)) / CELL_DAY)
+        const nearR = Math.round((mHorizonY - height * 0.015 - ridgeHeight(nx, 47.2, height * 0.20)) / CELL_DAY)
+        const px = c * CELL_DAY + CELL_DAY * 0.5
+        for (let r = farR; r < nearR; r++) {
+          if (r < 2 || r >= dayRows) continue
+          const depth = (r - farR) / Math.max(1, mHRow - farR)
+          if (hash2(c * 13 + 3, r * 17 + 7) > (r === farR ? 0.88 : Math.max(0.06, 0.54 - depth * 0.45))) continue
+          const lv = r === farR ? 3 : depth < 0.34 ? 2 : 0
+          buckets[lv].push(px, r * CELL_DAY + CELL_DAY * 0.5, r === farR ? 1.18 : 1.0)
+        }
+        for (let r = nearR; r < mHRow; r++) {
+          if (r < 2 || r >= dayRows) continue
+          const depth = (r - nearR) / Math.max(1, mHRow - nearR)
+          if (hash2(c * 23 + 9, r * 29 + 11) > (r <= nearR + 1 ? 0.92 : Math.max(0.05, 0.72 - Math.pow(depth, 0.82) * 0.65))) continue
+          const lv = r === nearR ? 6 : depth < 0.25 ? 4 : depth < 0.56 ? 2 : 1
+          buckets[lv].push(px, r * CELL_DAY + CELL_DAY * 0.5, r === nearR ? 1.28 : 1.12)
+        }
+      }
+
+      for (let b = 0; b < 8; b++) {
+        const arr = buckets[b]
+        if (!arr.length) continue
+        dCtx.fillStyle = `rgba(38, 37, 34, ${alphas[b]})`
+        dCtx.beginPath()
+        for (let i = 0; i < arr.length; i += 3) {
+          dCtx.moveTo(arr[i] + arr[i + 2], arr[i + 1])
+          dCtx.arc(arr[i], arr[i + 1], arr[i + 2], 0, TAU)
+        }
+        dCtx.fill()
+      }
+
+      // Dynamic swaying dot-matrix pine forest (no sun ring!)
+      dayTrees = []
+      const ntCount = Math.max(12, Math.round(width / 78))
+      for (let i = 0; i < ntCount; i++) {
+        const baseC = Math.round(((i + 0.18 + hash2(i * 19, 73) * 0.62) / ntCount) * dayCols)
+        const hCells = 6 + Math.round(hash2(i * 31, 97) * 6)
+        const baseR = mHRow - Math.round(hash2(i * 43, 127) * 2)
+        const dots = []
+        for (let dy = 0; dy < hCells; dy++) {
+          const r = baseR - hCells + dy
+          if (r < 2 || r >= dayRows) continue
+          const halfW = Math.floor((dy / Math.max(1, hCells - 1)) * 2.5)
+          const flex = Math.pow(1 - dy / Math.max(1, hCells - 1), 1.6)
+          for (let dx = -halfW; dx <= halfW; dx++) {
+            if (Math.abs(dx) === halfW && dy % 2 === 1 && halfW > 0) continue
+            const c = baseC + dx
+            if (c < 0 || c >= dayCols) continue
+            dots.push({
+              x: c * CELL_DAY + CELL_DAY * 0.5,
+              y: r * CELL_DAY + CELL_DAY * 0.5,
+              flex,
+              a: Math.abs(dx) === halfW ? 0.36 : 0.54
+            })
+          }
+        }
+        dayTrees.push({ nx: baseC / Math.max(1, dayCols), phase: hash2(i * 59, 151) * TAU, dots })
+      }
+
+      // Quiet snowfield ground stipples
+      dayGroundDots = []
+      for (let r = mHRow + 1; r < dayRows - 1; r++) {
+        for (let c = 2; c < dayCols - 2; c++) {
+          const hv = hash2(c * 41 + 5, r * 59 + 13)
+          if (hv < 0.974) continue
+          dayGroundDots.push({
+            x: c * CELL_DAY + CELL_DAY * 0.5,
+            y: r * CELL_DAY + CELL_DAY * 0.5,
+            span: hv > 0.992 ? 3 : hv > 0.983 ? 2 : 1,
+            ph: c * 0.22 + r
+          })
+        }
+      }
+
+      // 疏点微尘: sparse drifting dot-matrix air motes moving gently right -> left (zero lines)
+      dayMotes = []
+      const moteCount = Math.max(22, Math.min(44, Math.round((width * height) / 36000)))
+      for (let i = 0; i < moteCount; i++) {
+        dayMotes.push({
+          x: hash2(i * 17, 601) * width,
+          y: (0.08 + hash2(i * 23, 607) * 0.82) * height,
+          vx: 14 + hash2(i * 29, 613) * 20,
+          amp: 4 + hash2(i * 31, 617) * 7,
+          freq: 0.45 + hash2(i * 37, 619) * 0.55,
+          ph: hash2(i * 41, 631) * TAU,
+          pair: hash2(i * 43, 641) > 0.58,
+          a: 0.16 + hash2(i * 47, 647) * 0.22
+        })
+      }
+    }
+
+    function drawDarkFrame(t) {
+      out32.set(skyPixels)
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i]
+        if (s.sy >= horizonY - 8) continue
+        const a = s.base * (reducedMotion ? 0.85 : 0.72 + 0.28 * Math.sin(t * s.speed + s.ph))
+        const bi = Math.min(7, (a * 11) | 0)
+        if (bi >= 0) out32[s.idx] = STAR_U32[bi]
+      }
+
+      const wRows = Math.max(1, gh - horizonY)
+      const invW = 1 / gw
+      const invH = 1 / wRows
+      const gwMax = gw - 1
+
+      for (let y = horizonY; y < gh; y++) {
+        const dy = y - horizonY
+        const v = (dy + 0.5) * invH
+        const py = Math.pow(v, 0.76) * 8.2
+        const swayI = Math.round(
+          Math.sin(t * 0.48 + py * 1.35) * (1.2 + v * 5.2) +
+            Math.sin(t * 0.27 - py * 0.85 + 2.0) * (0.8 + v * 2.4)
+        )
+        const swShiftA = Math.sin(t * 0.36 + py * 0.72) * 0.65
+        const swShiftB = -Math.sin(t * 0.28 + py * 1.45) * 0.48
+        const lutYA = (Math.floor(py * 1.8 * LUT_SCALE) & LUT_MASK) << 8
+        const lutYB = (Math.floor((py * 3.1 + 4.3) * LUT_SCALE) & LUT_MASK) << 8
+        const stepXA = 5.6 * LUT_SCALE * invW
+        const stepXB = 11.2 * LUT_SCALE * invW
+        let accXA = swShiftA * LUT_SCALE + 4096
+        let accXB = swShiftB * LUT_SCALE + 4096
+        const sheenScale = 2.15 * (0.55 + 0.45 * v)
+        const skyBaseFactor = 2.05 * (1 - v * 0.48)
+        const shoreSoft = dy < 2 ? 0.45 : 0
+        const bRow = (y & 7) << 3
+        const yOff = y * gw
+
+        for (let x = 0; x < gw; x++) {
+          let rx = x - swayI
+          if (rx < 0) rx = 0
+          else if (rx > gwMax) rx = gwMax
+
+          const nearH = (hillNearH[rx] * 1.07) | 0
+          const farH = (hillFarH[rx] * 1.05) | 0
+          let baseTone
+          if (dy < nearH) baseTone = 0.45 + (dy / (nearH || 1)) * 0.55
+          else if (dy < farH) baseTone = 1.15 + (dy / (farH || 1)) * 0.45
+          else baseTone = skyBaseFactor * colGlow[x]
+
+          const rA = NOISE_LUT[lutYA | ((accXA | 0) & LUT_MASK)]
+          const rB = NOISE_LUT[lutYB | ((accXB | 0) & LUT_MASK)]
+          accXA += stepXA
+          accXB += stepXB
+
+          const ripple = rA * 0.6 + rB * 0.4
+          let sheen = 0
+          if (ripple > 0.36) {
+            const idxP = ((ripple - 0.36) * 398.4) | 0
+            sheen = POW175_LUT[idxP > 255 ? 255 : idxP] * sheenScale
+          }
+          let val = baseTone * (0.68 + 0.32 * ripple) + sheen + shoreSoft
+          if (val < 0) val = 0
+          else if (val > 5) val = 5
+          const lo = val | 0
+          const ci = lo < 5 && val - lo > BAYER8_THR[bRow | (x & 7)] ? lo + 1 : lo
+          out32[yOff + x] = PAL_U32[ci]
+        }
+      }
+
+      offCtx.putImageData(imgData, 0, 0)
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(offCanvas, 0, 0, width, height)
+    }
+
+    function drawDayFrame(t) {
+      ctx.imageSmoothingEnabled = true
+      ctx.drawImage(dayMtnCanvas, 0, 0, width, height)
+
+      // Ground snowfield subtle shimmer
+      ctx.fillStyle = 'rgba(38, 37, 34, 0.22)'
+      ctx.beginPath()
+      for (let i = 0; i < dayGroundDots.length; i++) {
+        const g = dayGroundDots[i]
+        if (0.5 + 0.5 * Math.sin(t * 0.45 + g.ph) < 0.24) continue
+        for (let dc = 0; dc < g.span; dc++) {
+          const px = g.x + dc * CELL_DAY
+          ctx.moveTo(px + 1.05, g.y)
+          ctx.arc(px, g.y, 1.05, 0, TAU)
+        }
+      }
+      ctx.fill()
+
+      // Dynamic wind-swaying pine trees (traveling gust wave right -> left)
+      for (let i = 0; i < dayTrees.length; i++) {
+        const tr = dayTrees[i]
+        const gust = reducedMotion
+          ? 0
+          : Math.sin(t * 1.15 + tr.nx * 5.2 + tr.phase * 0.25) * 0.65 +
+            Math.sin(t * 2.1 + tr.nx * 9.0) * 0.35
+        const bendPx = -(0.6 + Math.max(0, gust) * 2.4)
+        for (let k = 0; k < tr.dots.length; k++) {
+          const d = tr.dots[k]
+          const sx = d.x + bendPx * d.flex
+          ctx.fillStyle = `rgba(38, 37, 34, ${d.a})`
+          ctx.beginPath()
+          ctx.arc(sx, d.y, 1.2, 0, TAU)
+          ctx.fill()
+        }
+      }
+
+      // 疏点微尘: sparse dot-matrix air motes gliding gently leftward
+      for (let i = 0; i < dayMotes.length; i++) {
+        const m = dayMotes[i]
+        const px = (((m.x - t * m.vx) % (width + 40)) + (width + 40)) % (width + 40) - 20
+        const py = m.y + Math.sin(t * m.freq + m.ph) * m.amp
+        const gx = Math.round(px / CELL_DAY) * CELL_DAY + CELL_DAY * 0.5
+        const gy = Math.round(py / CELL_DAY) * CELL_DAY + CELL_DAY * 0.5
+        const fade = 0.55 + 0.45 * Math.sin(t * 0.8 + m.ph)
+        ctx.fillStyle = `rgba(38, 37, 34, ${(m.a * fade).toFixed(3)})`
+        ctx.beginPath()
+        ctx.arc(gx, gy, 1.18, 0, TAU)
+        if (m.pair) {
+          ctx.moveTo(gx + CELL_DAY + 0.95, gy)
+          ctx.arc(gx + CELL_DAY, gy, 0.95, 0, TAU)
+        }
+        ctx.fill()
+      }
+    }
+
+    let lastStep = -1
+    let tabHidden = false
+    let currentTime = 0
+
+    function paintCurrent() {
+      if (width <= 0 || height <= 0) return
+      if (theme === 'light') drawDayFrame(currentTime)
+      else drawDarkFrame(currentTime)
+    }
+
+    function resize() {
+      const nextW = window.innerWidth
+      const nextH = window.innerHeight
+      if (nextW <= 0 || nextH <= 0) return
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      width = nextW
+      height = nextH
+      canvas.width = Math.max(1, Math.floor(width * dpr))
+      canvas.height = Math.max(1, Math.floor(height * dpr))
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      buildDark()
+      buildDay()
+      lastStep = -1
+      paintCurrent()
+    }
+
+    function syncTheme() {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+      if (next !== theme) {
+        theme = next
+        lastStep = -1
+        paintCurrent()
+      }
+    }
+
+    const observer = new MutationObserver(syncTheme)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    document.addEventListener('visibilitychange', () => {
+      tabHidden = Boolean(document.hidden)
+    })
+    window.addEventListener('resize', resize, { passive: true })
+
+    resize()
+
+    function frame(now) {
+      if (!tabHidden && width > 0 && height > 0) {
+        const step = reducedMotion ? 0 : Math.floor((now * 0.001) * 20)
+        if (step !== lastStep) {
+          lastStep = step
+          currentTime = step / 20
+          paintCurrent()
+        }
+      }
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })()
+</script>

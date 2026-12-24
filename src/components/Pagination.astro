@@ -1,0 +1,58 @@
+---
+interface Props {
+  currentPage: number
+  lastPage: number
+  prevUrl?: string
+  nextUrl?: string
+}
+
+const { currentPage, lastPage, prevUrl, nextUrl } = Astro.props
+---
+
+{
+  lastPage > 1 && (
+    <nav class='pagination' aria-label='分页导航'>
+      <div>
+        {prevUrl ? (
+          <a class='btn-flat' href={prevUrl}>
+            <svg class='ico' aria-hidden='true'>
+              <use href='#ico-arrow-left' />
+            </svg>
+            <span>上一页</span>
+          </a>
+        ) : (
+          <span class='pagination-disabled'>上一页</span>
+        )}
+      </div>
+
+      <span class='pagination-meta'>
+        {currentPage} / {lastPage}
+      </span>
+
+      <div>
+        {nextUrl ? (
+          <a class='btn-flat' href={nextUrl}>
+            <span>下一页</span>
+            <svg class='ico' aria-hidden='true'>
+              <use href='#ico-arrow-right' />
+            </svg>
+          </a>
+        ) : (
+          <span class='pagination-disabled'>下一页</span>
+        )}
+      </div>
+    </nav>
+  )
+}
+
+<style>
+  .pagination-disabled {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.42rem 0.82rem;
+    font-size: 0.84rem;
+    color: var(--ink-3);
+    opacity: 0.45;
+    user-select: none;
+  }
+</style>

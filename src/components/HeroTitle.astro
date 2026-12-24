@@ -1,0 +1,348 @@
+---
+// Locked 68dvh Homepage Hero with 100% OPAQUE 2-plane seamless 12x16 JOSHUA BLOG
+// Dark Mode: #ffffff snow cap + #8e8c85 front + #3f3e3b 2px down-left depth + subtle falling ASCII snow
+// Light Mode: #262522 front + #b4afa4 2px down-left depth (NO snow, NO subtitle)
+---
+
+<section class='hero-landing' id='hero-top' aria-label='JOSHUA BLOG'>
+  <canvas class='hero-canvas' id='heroCanvas' aria-hidden='true'></canvas>
+</section>
+
+<script is:inline>
+  (function () {
+    'use strict'
+    const canvas = document.getElementById('heroCanvas')
+    const landing = document.getElementById('hero-top')
+    if (!canvas || !landing) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const TAU = Math.PI * 2
+    const reducedMotion = Boolean(
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+
+    function hash2(ix, iy) {
+      let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263)
+      n = (n ^ (n >>> 13)) * 1274126177
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295
+    }
+
+    const GLYPHS_12X16 = {
+      J: ['......#####','......#####','......#####','......#####','......#####','......#####','......#####','......#####','......#####','####..#####','####..#####','####..#####','###########','###########','.#########.','..#######..'],
+      O: ['..########..','.##########.','############','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','############','.##########.','..########..'],
+      S: ['..########..','.##########.','############','####....####','####........','#####.......','.#########..','..#########.','...#########','........####','........####','####....####','####....####','############','.##########.','..########..'],
+      H: ['####....####','####....####','####....####','####....####','####....####','####....####','############','############','############','####....####','####....####','####....####','####....####','####....####','####....####','####....####'],
+      U: ['####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','####....####','############','.##########.','..########..'],
+      A: ['..########..','.##########.','############','####....####','####....####','####....####','####....####','############','############','############','####....####','####....####','####....####','####....####','####....####','####....####'],
+      B: ['##########..','###########.','############','####....####','####....####','####....####','###########.','##########..','###########.','####....####','####....####','####....####','####....####','############','###########.','##########..'],
+      L: ['####.......','####.......','####.......','####.......','####.......','####.......','####.......','####.......','####.......','####.......','####.......','####.......','####.......','###########','###########','###########'],
+      G: ['..########..','.##########.','############','####....####','####........','####........','####........','####..######','####..######','####..######','####....####','####....####','####....####','############','.##########.','..########..']
+    }
+
+    function buildTitleArt(word) {
+      const PAD_L = 4
+      const PAD_R = 3
+      const PAD_T = 3
+      const PAD_B = 4
+      const GAP = 4
+      const SPACE = 9
+      const BODY_H = 16
+      let bodyW = 0
+      for (let i = 0; i < word.length; i++) {
+        const ch = word[i]
+        if (ch === ' ') {
+          bodyW += SPACE
+          continue
+        }
+        bodyW += GLYPHS_12X16[ch][0].length
+        if (i < word.length - 1 && word[i + 1] !== ' ') bodyW += GAP
+      }
+      const cols = PAD_L + bodyW + PAD_R
+      const rows = PAD_T + BODY_H + PAD_B
+      const body = Array.from({ length: rows }, () => new Uint8Array(cols))
+      const letterMeta = []
+      let cx = PAD_L
+      for (let i = 0; i < word.length; i++) {
+        const ch = word[i]
+        if (ch === ' ') {
+          cx += SPACE
+          continue
+        }
+        const g = GLYPHS_12X16[ch]
+        letterMeta.push({ ch, x0: cx, w: g[0].length })
+        for (let y = 0; y < BODY_H; y++) {
+          for (let x = 0; x < g[y].length; x++) {
+            if (g[y][x] === '#') body[PAD_T + y][cx + x] = 1
+          }
+        }
+        cx += g[0].length + (i < word.length - 1 && word[i + 1] !== ' ' ? GAP : 0)
+      }
+
+      const darkMat = new Uint8Array(cols * rows)
+      const lightMat = new Uint8Array(cols * rows)
+      const set = (mat, x, y, v) => {
+        if (x >= 0 && x < cols && y >= 0 && y < rows) mat[y * cols + x] = v
+      }
+
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          if (!body[y][x]) continue
+          for (const [dx, dy] of [[-1, 1], [-2, 2], [-1, 2], [-2, 1]]) {
+            const bx = x + dx
+            const by = y + dy
+            if (bx >= 0 && bx < cols && by >= 0 && by < rows && !body[by][bx]) {
+              set(darkMat, bx, by, 2)
+              set(lightMat, bx, by, 2)
+            }
+          }
+        }
+      }
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          if (body[y][x]) {
+            set(darkMat, x, y, 4)
+            set(lightMat, x, y, 4)
+          }
+        }
+      }
+
+      // Snow cap ONLY on Dark Mode title
+      for (const m of letterMeta) {
+        for (let lx = 0; lx < m.w; lx++) {
+          const gx = m.x0 + lx
+          let topY = -1
+          for (let y = 0; y < rows; y++) {
+            if (body[y][gx]) {
+              topY = y
+              break
+            }
+          }
+          if (topY < 0) continue
+          const leftEdge = lx === 0 || !body[topY][gx - 1]
+          const rightEdge = lx === m.w - 1 || !body[topY][gx + 1]
+          const wave = Math.sin(lx * 0.92 + m.x0 * 0.37)
+          const capH = leftEdge || rightEdge ? 1 : wave > 0.2 ? 3 : 2
+          for (let k = 0; k < capH; k++) {
+            if (topY + k < rows && body[topY + k][gx]) set(darkMat, gx, topY + k, 8)
+          }
+          if (!leftEdge && !rightEdge && topY - 1 >= 0 && wave > -0.15) set(darkMat, gx, topY - 1, 8)
+        }
+        if (m.ch === 'L') for (let lx = 4; lx < m.w - 1; lx++) set(darkMat, m.x0 + lx, PAD_T + 13, 8)
+        if (m.ch === 'G') for (let lx = 6; lx < m.w - 1; lx++) set(darkMat, m.x0 + lx, PAD_T + 7, 8)
+        if (m.ch === 'J') for (let lx = 1; lx < 4; lx++) set(darkMat, m.x0 + lx, PAD_T + 9, 8)
+        if (m.ch === 'H') for (let lx = 4; lx < 8; lx++) set(darkMat, m.x0 + lx, PAD_T + 6, 8)
+      }
+
+      return { cols, rows, darkMat, lightMat }
+    }
+
+    const ART = buildTitleArt('JOSHUA BLOG')
+    const SNOW_GLYPHS = ['.', '·', '.', '+', '*']
+    const darkCache = document.createElement('canvas')
+    const lightCache = document.createElement('canvas')
+
+    let heroW = 0
+    let heroH = 0
+    let grid = null
+    let flakes = []
+    let scrollFade = 1
+    let cleared = false
+    let theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+    let tabHidden = false
+
+    function bakeTitle(targetCanvas, mat, colors) {
+      const step = grid.step
+      targetCanvas.width = ART.cols * step
+      targetCanvas.height = ART.rows * step
+      const tCtx = targetCanvas.getContext('2d')
+      tCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height)
+      for (let y = 0; y < ART.rows; y++) {
+        const py = y * step
+        const rowOff = y * ART.cols
+        for (let x = 0; x < ART.cols; x++) {
+          const lv = mat[rowOff + x]
+          if (lv === 0) continue
+          // 100% opaque flat colors so background Bayer dithering NEVER bleeds through!
+          tCtx.fillStyle = lv === 8 ? colors.snow : lv === 4 ? colors.front : colors.depth
+          tCtx.fillRect(x * step, py, step, step)
+        }
+      }
+    }
+
+    function resize() {
+      heroW = window.innerWidth
+      heroH = landing.clientHeight || Math.round(window.innerHeight * 0.68)
+      if (heroW <= 0 || heroH <= 0) return
+      const hdpr = Math.min(window.devicePixelRatio || 1, 2)
+      canvas.width = Math.max(1, Math.floor(heroW * hdpr))
+      canvas.height = Math.max(1, Math.floor(heroH * hdpr))
+      ctx.setTransform(hdpr, 0, 0, hdpr, 0, 0)
+
+      const step = Math.min(4, Math.max(1, Math.floor((heroW * 0.86) / ART.cols)))
+      const artPxW = ART.cols * step
+      const artPxH = ART.rows * step
+      const cellW = Math.max(8, Math.min(13, Math.round(heroW / 128)))
+      const cellH = Math.round(cellW * 1.48)
+      const gCols = Math.ceil(heroW / cellW)
+      const gRows = Math.ceil(heroH / cellH)
+
+      grid = {
+        step,
+        artX0: Math.round((heroW - artPxW) * 0.5),
+        artY0: Math.round((heroH - artPxH) * 0.44),
+        cellW,
+        cellH,
+        cols: gCols,
+        rows: gRows,
+        offsetX: (heroW - gCols * cellW) * 0.5,
+        offsetY: (heroH - gRows * cellH) * 0.5,
+        fontSize: Math.max(10, Math.round(cellH * 0.66))
+      }
+
+      bakeTitle(darkCache, ART.darkMat, { snow: '#ffffff', front: '#8e8c85', depth: '#3f3e3b' })
+      bakeTitle(lightCache, ART.lightMat, { snow: '#262522', front: '#262522', depth: '#b4afa4' })
+
+      flakes = []
+      const count = Math.round(Math.max(18, Math.min(38, (heroW * heroH) / 40000)))
+      for (let i = 0; i < count; i++) {
+        const r1 = hash2(i * 19 + 1, 301)
+        const r2 = hash2(i * 29 + 7, 307)
+        const r3 = hash2(i * 41 + 11, 311)
+        flakes.push({
+          x: r1 * gCols,
+          y: r2 * gRows,
+          vy: 1.0 + r3 * 2.0,
+          vxSeed: (hash2(i * 53, 317) - 0.5) * 0.45,
+          swayFreq: 0.35 + hash2(i * 59, 331) * 0.55,
+          swayAmp: 0.4 + hash2(i * 67, 337) * 0.6,
+          phase: hash2(i * 71, 347) * TAU,
+          ch: SNOW_GLYPHS[Math.floor(hash2(i * 79, 353) * SNOW_GLYPHS.length)],
+          alpha: 0.14 + r3 * 0.3,
+          layer: r3 > 0.72 ? 1 : 0
+        })
+      }
+      cleared = false
+    }
+
+    let rafId = 0
+    let lastTs = performance.now()
+
+    function drawOnce(now, dt) {
+      if (!grid || heroW <= 0 || heroH <= 0) return
+      if (scrollFade <= 0.01) {
+        if (!cleared) {
+          ctx.clearRect(0, 0, heroW, heroH)
+          cleared = true
+        }
+        return
+      }
+      cleared = false
+      ctx.clearRect(0, 0, heroW, heroH)
+      ctx.save()
+      ctx.globalAlpha = scrollFade
+
+      if (theme === 'dark') {
+        const tSec = now * 0.001
+        ctx.font = `${grid.fontSize}px "JetBrains Mono", Consolas, monospace`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        const cxAt = (c) => grid.offsetX + (c + 0.5) * grid.cellW
+        const cyAt = (r) => grid.offsetY + (r + 0.5) * grid.cellH
+
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i]
+          if (!reducedMotion && dt > 0) {
+            f.y += f.vy * dt
+            f.x += (-0.28 + f.vxSeed + Math.sin(tSec * f.swayFreq + f.phase) * f.swayAmp) * dt
+            if (f.y >= grid.rows) {
+              f.y = -2
+              f.x = hash2(i + Math.floor(now * 0.003), 701) * grid.cols
+            }
+            if (f.x < 0) f.x += grid.cols
+            if (f.x >= grid.cols) f.x -= grid.cols
+          }
+          if (f.layer === 0) {
+            ctx.fillStyle = `rgba(244, 243, 238, ${f.alpha.toFixed(3)})`
+            ctx.fillText(f.ch, cxAt(Math.floor(f.x)), cyAt(Math.floor(f.y)))
+          }
+        }
+
+        ctx.drawImage(darkCache, grid.artX0, grid.artY0)
+
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i]
+          if (f.layer === 0) continue
+          ctx.fillStyle = `rgba(244, 243, 238, ${f.alpha.toFixed(3)})`
+          ctx.fillText(f.ch, cxAt(Math.floor(f.x)), cyAt(Math.floor(f.y)))
+        }
+      } else {
+        // Day Mode: pure opaque 2-plane title, ZERO snow!
+        ctx.drawImage(lightCache, grid.artX0, grid.artY0)
+      }
+      ctx.restore()
+    }
+
+    function needsLoop() {
+      return !tabHidden && theme === 'dark' && !reducedMotion && scrollFade > 0.01
+    }
+
+    function stopLoop() {
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+    }
+
+    function frame(now) {
+      rafId = 0
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001))
+      lastTs = now
+      drawOnce(now, dt)
+      if (needsLoop()) {
+        rafId = requestAnimationFrame(frame)
+      }
+    }
+
+    function kick() {
+      const now = performance.now()
+      lastTs = now
+      drawOnce(now, 0)
+      if (needsLoop()) {
+        if (!rafId) rafId = requestAnimationFrame(frame)
+      } else {
+        stopLoop()
+      }
+    }
+
+    function updateScroll() {
+      const sy = window.scrollY || window.pageYOffset || 0
+      const vh = Math.max(1, window.innerHeight)
+      scrollFade = Math.max(0, Math.min(1, 1 - sy / (vh * 0.5)))
+      kick()
+    }
+
+    const observer = new MutationObserver(() => {
+      theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+      kick()
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    document.addEventListener('visibilitychange', () => {
+      tabHidden = Boolean(document.hidden)
+      if (tabHidden) stopLoop()
+      else kick()
+    })
+    window.addEventListener('scroll', updateScroll, { passive: true })
+    window.addEventListener(
+      'resize',
+      () => {
+        resize()
+        kick()
+      },
+      { passive: true }
+    )
+
+    resize()
+    updateScroll()
+  })()
+</script>

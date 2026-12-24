@@ -1,191 +1,77 @@
 ---
-import { Image } from 'astro:assets'
-
-import { Button, Collapse, Icon } from 'astro-pure/user'
-import PageLayout from '@/layouts/CommonPage.astro'
-import ProjectSection from '@/components/projects/ProjectSection.astro'
-import Sponsors from '@/components/projects/Sponsors.astro'
-import Sponsorship from '@/components/projects/Sponsorship.astro'
-import alipay from '@/assets/alipay-qrcode.jpg'
-import KeyIcon from '@/assets/icons/key.svg'
-import wechat from '@/assets/wechat-qrcode.jpg'
-import { Card } from 'astro-pure/user'
-
-import GitHubContributions from '@/components/projects/GitHubContributions.astro'
-
+import ArticleLayout from '@/layouts/ArticleLayout.astro'
+import GitHubContributions from '@/components/GitHubContributions.astro'
+import GitHubRepos from '@/components/GitHubRepos.astro'
+import siteConfig from '@/site.config'
 
 const headings = [
-  { depth: 2, slug: 'programs', text: 'Programs' },
-  { depth: 2, slug: 'learnings', text: 'Learnings' },
-    { depth: 2, slug: 'Theme', text: 'Theme' }
- /* { depth: 2, slug: 'gpg-signature', text: 'GPG Signature' },
-  { depth: 2, slug: 'sponsorship', text: 'Sponsorship' }*/
-
-   
+  { depth: 2, slug: 'github-activities', text: 'GitHub Activities' },
+  { depth: 2, slug: 'pinned-repositories', text: 'Pinned Repositories' }
 ]
+
+// 可选中文简介覆盖：按 GitHub 仓库名匹配，未配置则自动同步 GitHub 仓库原简介
+const descriptionOverrides: Record<string, string> = {
+  'pot-app-translate-plugin-TencentTMT':
+    '腾讯云机器翻译 TMT 插件 — 为 Pot 翻译软件开发的轻量级插件。',
+  'A-type-game-of-web':
+    '用 Vite 脚手架搭建的 React + TypeScript 打字练习前端项目。',
+  'llm-mcp-rag-learning-source':
+    'RAG 向量检索、MCP 与 Agent 结合的实践 Demo，用于深入理解 Agent 编排逻辑。'
+}
 ---
 
-<PageLayout title='Projects' {headings} view highlightColor='#659EB9' highlightTone='soft'>
-  {/* About astro-pure */}
-   {/*<div class='not-prose flex justify-center'>
+<ArticleLayout
+  title='Projects'
+  description='正在做的小工具、开源插件与 AI Agent 工程实验。'
+  headings={headings}
+>
+  <h2 id='github-activities'>GitHub Activities</h2>
+  <GitHubContributions username={siteConfig.githubUsername} />
+
+  <div class='repos-head'>
+    <h2 id='pinned-repositories'>Pinned Repositories</h2>
     <a
-      href='/docs/advanced/about' target='_blank'
-      class='flex items-center gap-x-3 rounded-full border bg-background px-4 py-2 text-sm shadow-sm transition-shadow hover:shadow-md'
+      class='repos-all'
+      href={`${siteConfig.githubUrl}?tab=repositories`}
+      target='_blank'
+      rel='noopener noreferrer'
     >
-     <span class='size-2 rounded-full bg-green-400'></span>
-       <p class='font-medium text-muted-foreground'>About Astro-Theme-Pure Project</p>*/}
+      全部仓库 ↗
     </a>
   </div>
-  
- <p>Github Activities:</p>
-<GitHubContributions username='JoshuaChen2008' />
- {/* <p>
-    If you think it would be useful or interesting to collaborate on a project, you can donate to
-    support my work or contact me to discuss a project.
-  </p>*/}
-   {/*<Button title='Checkout sponsorship' class='w-fit' href='#sponsorship'>
-    <Icon class='size-5' name='receive-money' slot='before' />
-  </Button>*/}
-
-  <h2 id='programs'>Programs</h2>
-  <ProjectSection
-    projects={[
-      {
-        name: 'Pot-App-translate-plugin-TencentTMT',
-        description: 'A simple plugin for pot',
-        links: [
-          { type: 'github', href: 'https://github.com/JoshuaChen2008/pot-app-translate-plugin-TencentTMT' },
-        ]
-      },
-      {
-        name: 'A-type-game-of-web',
-        description: '一个用Vite手脚架搭建的React+TypeScript的前端项目，用来练习React+ts',
-        links: [
-          { type: 'github', href: 'https://github.com/JoshuaChen2008/A-type-game-of-web' },
-        ]
-      }
-    ]}
+  <GitHubRepos
+    username={siteConfig.githubUsername}
+    descriptionOverrides={descriptionOverrides}
   />
-  {/* <Collapse title='Some old projects'>
-    <ProjectSection
-      projects={[
-        {
-          name: '🧩 rehype-autolink-headings-simple',
-          description: 'A simple version of rehype-autolink-headings',
-          links: [
-            { type: 'github', href: 'https://github.com/cworld1/rehype-autolink-headings-simple' },
-            {
-              type: 'release',
-              href: 'https://www.npmjs.com/package/rehype-autolink-headings-simple'
-            }
-          ]
-        },
-        {
-          name: 'Gaussian NB',
-          description:
-            'Simulating the Parsimonious Bayesian Algorithm with Python and Finding the Probability Prediction of Breast Cancer ',
-          links: [{ type: 'github', href: 'https://github.com/cworld1/gaussian-nb' }]
-        }
-      ]}
-    />
-  </Collapse>*/}
-
-  <h2 id='learnings'>Learnings</h2>
-  <ProjectSection
-    class='my-2'
-    projects={[
-      {
-        name: 'llm-mcp-rag-learning-source',
-        description: 'RAG向量检索和MCP与agent的结合的demo，用于学习Agent的逻辑',
-        links: [
-          { type: 'github', href: 'https://github.com/JoshuaChen2008/llm-mcp-rag-learning-source' },
-        ]
-      }
-    ]}
-  />
-
-  {/* <h2 id='others'>Others</h2>
-  <ProjectSection
-    projects={[
-      {
-        name: 'CWorld',
-        description: "CWorld's Github",
-        links: [{ type: 'github', href: 'https://github.com/cworld1' }]
-      },
-      {
-        name: 'Arthals',
-        description: 'Arthals Github',
-        links: [{ type: 'github', href: 'https://github.com/zhuozhiyongde' }]
-      }
-    ]}
-  />*/}
-    <h2 id='Theme'>Theme</h2>
-  <ProjectSection
-    projects={[
-      {
-        name: '🎨 Astro Theme Pure',
-        description: 'A simple, fast and powerful blog & document theme built by Astro',
-        links: [
-          { type: 'github', href: 'https://github.com/cworld1/astro-theme-pure' },
-          { type: 'site', href: 'https://astro-pure.js.org/' },
-          { type: 'doc', href: 'https://astro-pure.js.org/docs/list' },
-          { type: 'release', href: 'https://www.npmjs.com/package/astro-pure' }
-        ]
-      }
-
-    ]}
-  />
-
-
- {/*  <h2 id='gpg-signature'>GPG Signature</h2>
-  <p>
-    You can verify the authenticity of the files I signed by checking the GPG signature. My GPG key
-    is <code>114514</code>, and you can find it on the opengpg key servers or download from it.
-  </p>
-  <Button href='https://keys.openpgp.org/search?q=114514' title='Checkout my key' target='_blank'>
-    <KeyIcon class='size-5' slot='before' />
-  </Button>*/}
-
- {/* <h2 id='sponsorship'>Sponsorship</h2>
-  <p>Chinese methods: <a href="https://afdian.com/a/cworld" target="_blank">Afadian</a>, Wechat or Alipay </p>
-  <Sponsorship
-    methods={[
-      { name: 'WeChat', icon: 'wechat-pay', image: wechat },
-      { name: 'Alipay', icon: 'alipay', image: alipay }
-    ]}
-  />*/}
-
-
-   {/*<p>Global methods: <a href="https://ko-fi.com/cworld0" target="_blank">Ko-fi</a> </p>
-  <p>Please leave a message or contact me proactively after sponsorship. My email is:
-    <code style='cursor: pointer'
-      onclick='const m=atob(this.textContent);alert(m);window.open(`mailto:${m}`,"_blank")'
-    >Y3dvcmxkMEBxcS5jb20=</code>
-    (click code to transform base64).
-  </p>
-  <p>Thanks to the following sponsors:</p>
-  <Sponsors
-    progressMax={50}
-
-  />
-</PageLayout>*/}
+</ArticleLayout>
 
 <style>
-  .sponsorship-card {
-    & .sponsorship-card-img {
-      opacity: 0.3;
-      --un-blur: blur(4px);
-      filter: var(--un-blur);
-    }
+  .repos-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 2.3rem 0 0.9rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--line);
+  }
 
-    &:hover {
-      & .sponsorship-card-icon {
-        opacity: 0;
-      }
-      & .sponsorship-card-img {
-        opacity: 1;
-        --un-blur: blur(0);
-      }
-    }
+  .repos-head h2 {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  .repos-all {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-3);
+    text-decoration: none !important;
+    white-space: nowrap;
+    transition: color 0.16s var(--ease);
+  }
+
+  .repos-all:hover {
+    color: var(--ink);
   }
 </style>

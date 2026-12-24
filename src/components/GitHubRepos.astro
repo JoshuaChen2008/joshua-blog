@@ -1,0 +1,382 @@
+---
+import { fetchGitHubRepos, type GitHubRepoItem } from '@/lib/github-repos'
+
+interface Props {
+  username?: string
+  descriptionOverrides?: Record<string, string>
+}
+
+const { username = 'JoshuaChen2008', descriptionOverrides = {} } = Astro.props
+
+const lowerOverrides: Record<string, string> = {}
+for (const [k, v] of Object.entries(descriptionOverrides)) {
+  lowerOverrides[k.toLowerCase()] = v
+}
+
+function resolveDescription(repo: GitHubRepoItem): string {
+  return (
+    descriptionOverrides[repo.name] ??
+    lowerOverrides[repo.name.toLowerCase()] ??
+    repo.description ??
+    ''
+  )
+}
+
+let repos: GitHubRepoItem[] = []
+try {
+  const data = await fetchGitHubRepos(username)
+  if (data) repos = data.repos
+} catch {
+  // Fallback cleanly; client script will fetch from /api/github-repos on mount
+}
+---
+
+<section
+  class='gh-repos'
+  data-gh-repos
+  data-username={username}
+  data-overrides={JSON.stringify(lowerOverrides)}
+>
+  <div class='repo-grid' data-repo-grid>
+    {
+      repos.length > 0 ? (
+        repos.map((repo) => {
+          const desc = resolveDescription(repo)
+          return (
+            <article class='repo-card'>
+              <div class='repo-top'>
+                <a
+                  class='repo-name'
+                  href={repo.url}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                >
+                  {repo.name}
+                </a>
+                <div class='repo-actions'>
+                  {repo.homepageUrl && (
+                    <a
+                      class='repo-demo'
+                      href={repo.homepageUrl}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                    >
+                      Demo ↗
+                    </a>
+                  )}
+                  <a
+                    class='repo-ext'
+                    href={repo.url}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    aria-label={`打开 ${repo.name} 仓库`}
+                  >
+                    <svg class='ico' aria-hidden='true'>
+                      <use href='#ico-external' />
+                    </svg>
+                  </a>
+                </div>
+              </div>
+
+              <p class='repo-desc'>{desc || '暂无仓库简介。'}</p>
+
+              <div class='repo-meta'>
+                <span class='repo-stat' title='Stars'>
+                  <svg class='ico repo-ico' aria-hidden='true'>
+                    <use href='#ico-star' />
+                  </svg>
+                  <span>{repo.stars.toLocaleString('en-US')}</span>
+                </span>
+                {repo.forks > 0 && (
+                  <span class='repo-stat' title='Forks'>
+                    <svg class='ico repo-ico' aria-hidden='true'>
+                      <use href='#ico-fork' />
+                    </svg>
+                    <span>{repo.forks.toLocaleString('en-US')}</span>
+                  </span>
+                )}
+                {repo.language && <span class='repo-lang'>{repo.language}</span>}
+                {repo.pushedAt && <span class='repo-date'>{repo.pushedAt}</span>}
+              </div>
+            </article>
+          )
+        })
+      ) : (
+        <p class='repo-empty'>正在从 GitHub 同步置顶仓库…</p>
+      )
+    }
+  </div>
+</section>
+
+<style>
+  .gh-repos {
+    margin: 1rem 0 1.8rem;
+  }
+
+  .repo-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .repo-grid :global(.repo-card) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--surface);
+    transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+  }
+
+  .repo-grid :global(.repo-card:hover) {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+  }
+
+  .repo-grid :global(.repo-top) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+
+  .repo-grid :global(.repo-name) {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+    word-break: break-word;
+    line-height: 1.38;
+  }
+
+  .repo-grid :global(.repo-name:hover) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--line-strong);
+  }
+
+  .repo-grid :global(.repo-actions) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+
+  .repo-grid :global(.repo-demo) {
+    padding: 0.1rem 0.42rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    line-height: 1.3;
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: border-color 0.16s var(--ease), color 0.16s var(--ease);
+  }
+
+  .repo-grid :global(.repo-demo:hover) {
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+
+  .repo-grid :global(.repo-ext) {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink-3);
+    text-decoration: none;
+    transition: color 0.16s var(--ease);
+  }
+
+  .repo-grid :global(.repo-ext:hover) {
+    color: var(--ink);
+  }
+
+  .repo-grid :global(.repo-desc) {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--ink-2);
+    line-height: 1.62;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .repo-grid :global(.repo-meta) {
+    margin-top: 0.25rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.85rem;
+    font-family: var(--font-mono);
+    font-size: 0.73rem;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .repo-grid :global(.repo-stat) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    color: var(--ink-2);
+  }
+
+  .repo-grid :global(.repo-ico) {
+    width: 0.82rem;
+    height: 0.82rem;
+    vertical-align: -0.1em;
+  }
+
+  .repo-grid :global(.repo-lang) {
+    color: var(--ink-3);
+  }
+
+  .repo-grid :global(.repo-date) {
+    margin-left: auto;
+    color: var(--ink-3);
+  }
+
+  .repo-grid :global(.repo-empty) {
+    grid-column: 1 / -1;
+    margin: 0.5rem 0;
+    font-size: 0.88rem;
+    color: var(--ink-3);
+  }
+
+  @media (max-width: 680px) {
+    .repo-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  type RepoItem = {
+    name: string
+    description: string
+    url: string
+    homepageUrl: string | null
+    stars: number
+    forks: number
+    language: string | null
+    pushedAt: string | null
+  }
+
+  function makeSvg(iconId: string, cls = 'ico'): SVGSVGElement {
+    const NS = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('class', cls)
+    svg.setAttribute('aria-hidden', 'true')
+    const use = document.createElementNS(NS, 'use')
+    use.setAttribute('href', `#${iconId}`)
+    svg.appendChild(use)
+    return svg
+  }
+
+  function renderCard(repo: RepoItem, overrides: Record<string, string>): HTMLElement {
+    const card = document.createElement('article')
+    card.className = 'repo-card'
+
+    const top = document.createElement('div')
+    top.className = 'repo-top'
+
+    const nameLink = document.createElement('a')
+    nameLink.className = 'repo-name'
+    nameLink.href = repo.url
+    nameLink.target = '_blank'
+    nameLink.rel = 'noopener noreferrer'
+    nameLink.textContent = repo.name
+
+    const actions = document.createElement('div')
+    actions.className = 'repo-actions'
+
+    if (repo.homepageUrl) {
+      const demo = document.createElement('a')
+      demo.className = 'repo-demo'
+      demo.href = repo.homepageUrl
+      demo.target = '_blank'
+      demo.rel = 'noopener noreferrer'
+      demo.textContent = 'Demo ↗'
+      actions.appendChild(demo)
+    }
+
+    const ext = document.createElement('a')
+    ext.className = 'repo-ext'
+    ext.href = repo.url
+    ext.target = '_blank'
+    ext.rel = 'noopener noreferrer'
+    ext.setAttribute('aria-label', `打开 ${repo.name} 仓库`)
+    ext.appendChild(makeSvg('ico-external', 'ico'))
+    actions.appendChild(ext)
+
+    top.append(nameLink, actions)
+
+    const desc = document.createElement('p')
+    desc.className = 'repo-desc'
+    const resolvedDesc = overrides[repo.name.toLowerCase()] ?? repo.description
+    desc.textContent = resolvedDesc || '暂无仓库简介。'
+
+    const meta = document.createElement('div')
+    meta.className = 'repo-meta'
+
+    const starStat = document.createElement('span')
+    starStat.className = 'repo-stat'
+    starStat.title = 'Stars'
+    const starText = document.createElement('span')
+    starText.textContent = Number(repo.stars || 0).toLocaleString('en-US')
+    starStat.append(makeSvg('ico-star', 'ico repo-ico'), starText)
+    meta.appendChild(starStat)
+
+    if (repo.forks > 0) {
+      const forkStat = document.createElement('span')
+      forkStat.className = 'repo-stat'
+      forkStat.title = 'Forks'
+      const forkText = document.createElement('span')
+      forkText.textContent = Number(repo.forks).toLocaleString('en-US')
+      forkStat.append(makeSvg('ico-fork', 'ico repo-ico'), forkText)
+      meta.appendChild(forkStat)
+    }
+
+    if (repo.language) {
+      const lang = document.createElement('span')
+      lang.className = 'repo-lang'
+      lang.textContent = repo.language
+      meta.appendChild(lang)
+    }
+
+    if (repo.pushedAt) {
+      const date = document.createElement('span')
+      date.className = 'repo-date'
+      date.textContent = repo.pushedAt
+      meta.appendChild(date)
+    }
+
+    card.append(top, desc, meta)
+    return card
+  }
+
+  for (const section of document.querySelectorAll<HTMLElement>('[data-gh-repos]')) {
+    const grid = section.querySelector<HTMLElement>('[data-repo-grid]')
+    const username = section.getAttribute('data-username')
+    if (!grid || !username) continue
+
+    let overrides: Record<string, string> = {}
+    try {
+      const raw = section.getAttribute('data-overrides')
+      if (raw) overrides = JSON.parse(raw)
+    } catch {}
+
+    fetch(`/api/github-repos?username=${encodeURIComponent(username)}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { repos?: RepoItem[] } | null) => {
+        if (!data || !Array.isArray(data.repos) || data.repos.length === 0) return
+        grid.replaceChildren(...data.repos.map((r) => renderCard(r, overrides)))
+      })
+      .catch(() => {})
+  }
+</script>

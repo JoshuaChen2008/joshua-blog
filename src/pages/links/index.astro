@@ -1,60 +1,101 @@
 ---
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import Footer from '@/components/Footer.astro'
+import LinksBoard from '@/components/LinksBoard.astro'
+import WalineComments from '@/components/WalineComments.astro'
 import { parseLinks } from '@/lib/links'
 import rawLinks from '@/public/links.json'
-import config from 'virtual:config'
-
-import { Collapse, Timeline } from 'astro-pure/user'
-import PageLayout from '@/layouts/CommonPage.astro'
-import FriendList from '@/components/links/FriendList.astro'
-import LudusCta from '@/components/links/LudusCta.astro'
-import SiteInfoCard from '@/components/links/SiteInfoCard.astro'
-import { siteLink } from '@/site-config'
+import siteConfig from '@/site.config'
 
 const links = parseLinks(rawLinks)
-const commonLinks = links.friends.find((group) => group.id_name === 'cf-links')
-const inactiveLinks = links.friends.find((group) => group.id_name === 'inactive-links')
-const specialLinks = links.friends.find((group) => group.id_name === 'special-links')
-const linksConf = config.integ.links
-const linkEditPage = 'https://github.com/JoshuaChen2008/joshua-blog/blob/blog/public/links.json'
 ---
 
-<PageLayout title='Links' hideSidebar={true}>
-  <p>在网络世界里遇见的朋友们。</p>
-  <LudusCta />
+<BaseLayout title='Links' description='在网络世界里遇见的朋友们。'>
+  <main class='stage'>
+    <div class='paper'>
+      <header class='page-head'>
+        <h1 class='page-title'>Links</h1>
+        <p class='page-desc'>在网络世界里遇见的朋友们。</p>
+      </header>
 
-  {commonLinks && <FriendList title='Friends' list={commonLinks} />}
+      <LinksBoard links={links} />
 
-  {
-    inactiveLinks && (
-      <Collapse title='暂时失效的友链'>
-        <FriendList list={inactiveLinks} />
-      </Collapse>
-    )
+      <section class='sec-block'>
+        <div class='prose'>
+          <p>
+            可以通过下方留言，或直接{' '}
+            <a href={siteConfig.links.editUrl} target='_blank' rel='noopener noreferrer'>
+              编辑 links.json 并提交 PR
+            </a>{' '}
+            申请友链。
+          </p>
+          <ul>
+            <li>请先在你的站点添加本站友链。</li>
+            <li>站点可以正常访问，并使用稳定的正式域名。</li>
+            <li>以原创内容为主，最近一年仍有更新。</li>
+            <li>内容遵守相关法律法规。</li>
+          </ul>
+        </div>
+      </section>
+
+      {
+        siteConfig.links.logbook.length > 0 && (
+          <section class='sec-block'>
+            <details class='logbook-collapse'>
+              <summary>友链记录</summary>
+              <ul class='logbook-list'>
+                {siteConfig.links.logbook.map((item) => (
+                  <li>
+                    <span class='logbook-date'>{item.date}</span>
+                    <span>{item.content}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </section>
+        )
+      }
+
+      <WalineComments enabled={true} />
+      <Footer />
+    </div>
+  </main>
+</BaseLayout>
+
+<style>
+  .logbook-collapse {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.75rem 1rem;
   }
 
-  {
-    linksConf.logbook.length > 0 && (
-      <Collapse title='友链记录'>
-        <Timeline events={linksConf.logbook} />
-      </Collapse>
-    )
+  .logbook-collapse summary {
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: var(--ink-2);
   }
 
-  {specialLinks && <FriendList title='Special Links' list={specialLinks} />}
+  .logbook-list {
+    list-style: none;
+    margin: 0.85rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+    color: var(--ink-2);
+  }
 
-  <h2 id='apply-links'>交换友链</h2>
-  <p>下面是本站的标准友链信息，点击按钮即可复制完整 YAML。</p>
-  <SiteInfoCard site={siteLink} />
+  .logbook-list li {
+    display: flex;
+    gap: 0.85rem;
+    align-items: baseline;
+  }
 
-  <p>
-    可以通过下方留言，或直接
-    <a href={linkEditPage} target='_blank' rel='noopener noreferrer'>编辑 links.json 并提交 PR</a>
-    申请友链。
-  </p>
-  <ul>
-    <li>请先在你的站点添加本站友链。</li>
-    <li>站点可以正常访问，并使用稳定的正式域名。</li>
-    <li>以原创内容为主，最近一年仍有更新。</li>
-    <li>内容遵守相关法律法规。</li>
-  </ul>
-</PageLayout>
+  .logbook-date {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+</style>

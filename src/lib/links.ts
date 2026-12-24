@@ -23,7 +23,6 @@ const absoluteHttpUrl = requiredText.refine(
 const avatarUrl = requiredText.refine(
   (value) => {
     if (/^\/(?!\/)/.test(value)) return true
-
     try {
       const url = new URL(value)
       return url.protocol === 'http:' || url.protocol === 'https:'

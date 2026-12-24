@@ -1,0 +1,743 @@
+---
+import {
+  fetchGitHubContributions,
+  type ContributionDay
+} from '@/lib/github-contributions'
+
+interface Props {
+  username?: string
+  displayName?: string
+}
+
+const { username = 'JoshuaChen2008', displayName } = Astro.props
+
+let total = 0
+let contributions: ContributionDay[] = []
+let hasLiveData = false
+
+try {
+  const data = await fetchGitHubContributions(username)
+  if (data && data.contributions.length > 0) {
+    contributions = data.contributions
+    total = data.total.lastYear ?? 0
+    hasLiveData = true
+  }
+} catch {
+  // Fallback cleanly to skeleton; client script will refresh from /api/github-contributions
+}
+
+const todayISO = new Date().toISOString().slice(0, 10)
+contributions = contributions.filter((c) => c.date <= todayISO)
+
+// Clean 53-week placeholder skeleton only when offline / API unavailable at build time
+if (contributions.length === 0) {
+  const end = new Date(`${todayISO}T00:00:00Z`)
+  const start = new Date(end)
+  start.setUTCDate(end.getUTCDate() - 364)
+  for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    contributions.push({
+      date: d.toISOString().slice(0, 10),
+      count: 0,
+      level: 0
+    })
+  }
+}
+
+const leadingEmpty =
+  contributions.length > 0
+    ? new Date(`${contributions[0].date}T00:00:00Z`).getUTCDay()
+    : 0
+
+const weeks: (ContributionDay | null)[][] = []
+let column: (ContributionDay | null)[] = Array(leadingEmpty).fill(null)
+for (const c of contributions) {
+  column.push(c)
+  if (column.length === 7) {
+    weeks.push(column)
+    column = []
+  }
+}
+if (column.length > 0) weeks.push(column)
+
+const monthLabels = weeks.map((week, i) => {
+  const firstReal = week.find((c): c is ContributionDay => c !== null)
+  if (!firstReal || i === 0) return ''
+  const month = new Date(`${firstReal.date}T00:00:00Z`).getUTCMonth()
+  const prevReal = weeks[i - 1]?.find((c): c is ContributionDay => c !== null)
+  if (!prevReal) return ''
+  if (new Date(`${prevReal.date}T00:00:00Z`).getUTCMonth() === month) return ''
+  return new Date(`${firstReal.date}T00:00:00Z`)
+    .toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })
+    .toLowerCase()
+})
+
+const caption = displayName ?? username
+const formattedTotal = hasLiveData
+  ? `${total.toLocaleString('en-US')} contributions`
+  : 'Loading live activity...'
+---
+
+<figure class='gh-contrib'>
+  <div
+    class='gh-contrib-card'
+    data-username={username}
+    data-has-live={hasLiveData ? '1' : '0'}
+    style={`--gh-weeks: ${weeks.length};`}
+  >
+    <div class='gh-scroll'>
+      <div class='gh-contrib-grid'>
+        <div class='gh-contrib-months' aria-hidden='true'>
+          {monthLabels.map((m) => <span>{m}</span>)}
+        </div>
+        <div class='gh-contrib-cells' data-cells>
+          <div class='gh-contrib-layer gh-contrib-base'>
+            {
+              weeks.map((week) =>
+                week.map((cell) =>
+                  cell ? (
+                    <span
+                      class='gh-cell'
+                      data-level={cell.level}
+                      data-date={cell.date}
+                      data-count={cell.count}
+                    />
+                  ) : (
+                    <span class='gh-cell gh-cell-pad' data-level='empty' aria-hidden='true' />
+                  )
+                )
+              )
+            }
+          </div>
+          <div class='gh-contrib-layer gh-contrib-bright' aria-hidden='true'>
+            {
+              weeks.map((week) =>
+                week.map((cell) =>
+                  cell ? (
+                    <span class='gh-cell' data-level={cell.level} />
+                  ) : (
+                    <span class='gh-cell gh-cell-pad' data-level='empty' />
+                  )
+                )
+              )
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <figcaption class='gh-caption'>
+      <img
+        src={`https://github.com/${username}.png?size=80`}
+        alt={`${username} avatar`}
+        loading='lazy'
+        width='34'
+        height='34'
+        class='gh-avatar'
+      />
+      <div class='gh-caption-text'>
+        <span class='gh-name'>{caption}</span>
+        <span class='gh-total' data-total-label>{formattedTotal}</span>
+      </div>
+      <a
+        class='gh-handle'
+        href={`https://github.com/${username}`}
+        target='_blank'
+        rel='noopener noreferrer'
+      >
+        @{username}
+      </a>
+    </figcaption>
+  </div>
+
+  <div class='gh-tooltip' data-tooltip aria-hidden='true'>
+    <span class='gh-tooltip-row'>
+      <span class='gh-tooltip-count' data-odo aria-hidden='true'>
+        {
+          [0, 1, 2, 3].map(() => (
+            <span class='gh-odo-col' data-odo-col>
+              <span class='gh-odo-spacer' aria-hidden='true'>0</span>
+              <span class='gh-odo-reel' data-odo-reel>
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+                  <span class='gh-odo-digit'>{d}</span>
+                ))}
+              </span>
+            </span>
+          ))
+        }
+      </span>
+      <span class='gh-tooltip-label' data-noun>contributions</span>
+    </span>
+    <span class='gh-tooltip-date'>
+      <span class='gh-date-month' data-month-label>Jan</span>
+      <span class='gh-date-space' aria-hidden='true'>&nbsp;</span>
+      <span class='gh-tooltip-count' data-day-odo aria-hidden='true'>
+        {
+          [0, 1].map(() => (
+            <span class='gh-odo-col' data-odo-col>
+              <span class='gh-odo-spacer' aria-hidden='true'>0</span>
+              <span class='gh-odo-reel' data-odo-reel>
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+                  <span class='gh-odo-digit'>{d}</span>
+                ))}
+              </span>
+            </span>
+          ))
+        }
+      </span>
+      <span class='gh-date-comma' aria-hidden='true'>,&nbsp;</span>
+      <span class='gh-tooltip-count' data-year-odo aria-hidden='true'>
+        {
+          [0, 1, 2, 3].map(() => (
+            <span class='gh-odo-col' data-odo-col>
+              <span class='gh-odo-spacer' aria-hidden='true'>0</span>
+              <span class='gh-odo-reel' data-odo-reel>
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+                  <span class='gh-odo-digit'>{d}</span>
+                ))}
+              </span>
+            </span>
+          ))
+        }
+      </span>
+    </span>
+  </div>
+</figure>
+
+<style>
+  .gh-contrib {
+    position: relative;
+    margin: 1.25rem 0 2rem;
+  }
+
+  .gh-contrib-card {
+    --gh-gap: 3px;
+    --gh-spotlight: 105px;
+
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--surface-2);
+    padding: 1.1rem 1.2rem;
+
+    /* Flat monochrome ink levels — dark theme default */
+    --gh-base-empty: rgba(234, 232, 225, 0.06);
+    --gh-base-1: rgba(234, 232, 225, 0.22);
+    --gh-base-2: rgba(234, 232, 225, 0.42);
+    --gh-base-3: rgba(234, 232, 225, 0.64);
+    --gh-base-4: rgba(234, 232, 225, 0.88);
+
+    --gh-bright-empty: rgba(234, 232, 225, 0.14);
+    --gh-bright-1: rgba(234, 232, 225, 0.44);
+    --gh-bright-2: rgba(234, 232, 225, 0.68);
+    --gh-bright-3: rgba(234, 232, 225, 0.86);
+    --gh-bright-4: #f5f3ec;
+  }
+
+  :global([data-theme='light']) .gh-contrib-card {
+    --gh-base-empty: rgba(29, 28, 25, 0.06);
+    --gh-base-1: rgba(29, 28, 25, 0.2);
+    --gh-base-2: rgba(29, 28, 25, 0.38);
+    --gh-base-3: rgba(29, 28, 25, 0.62);
+    --gh-base-4: rgba(29, 28, 25, 0.86);
+
+    --gh-bright-empty: rgba(29, 28, 25, 0.14);
+    --gh-bright-1: rgba(29, 28, 25, 0.36);
+    --gh-bright-2: rgba(29, 28, 25, 0.58);
+    --gh-bright-3: rgba(29, 28, 25, 0.8);
+    --gh-bright-4: #141311;
+  }
+
+  .gh-scroll {
+    overflow: visible;
+    padding: 3px 2px;
+    margin: -3px -2px;
+  }
+
+  .gh-contrib-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 6px 0;
+    min-width: 0;
+  }
+
+  .gh-contrib-months {
+    display: grid;
+    grid-template-columns: repeat(var(--gh-weeks, 53), 1fr);
+    column-gap: var(--gh-gap);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--ink-3);
+    line-height: 1.2;
+    overflow: hidden;
+  }
+
+  .gh-contrib-months :global(span) {
+    grid-row: 1;
+    white-space: nowrap;
+  }
+
+  .gh-contrib-cells {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    aspect-ratio: var(--gh-weeks, 53) / 7;
+    --mx: -200px;
+    --my: -200px;
+    isolation: isolate;
+  }
+
+  .gh-contrib-cells :global(.gh-contrib-layer) {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--gh-weeks, 53), minmax(0, 1fr));
+    grid-auto-flow: column;
+    gap: var(--gh-gap);
+  }
+
+  .gh-contrib-cells :global(.gh-contrib-bright) {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    -webkit-mask-image: radial-gradient(
+      circle var(--gh-spotlight) at var(--mx) var(--my),
+      #000 0%,
+      rgba(0, 0, 0, 0.55) 40%,
+      transparent 75%
+    );
+    mask-image: radial-gradient(
+      circle var(--gh-spotlight) at var(--mx) var(--my),
+      #000 0%,
+      rgba(0, 0, 0, 0.55) 40%,
+      transparent 75%
+    );
+  }
+
+  .gh-contrib-cells:hover :global(.gh-contrib-bright) {
+    opacity: 1;
+  }
+
+  .gh-contrib-cells :global(.gh-cell) {
+    border-radius: 2px;
+    background-color: var(--cell-base);
+    transition: transform 0.16s ease;
+  }
+
+  .gh-contrib-cells :global(.gh-cell-pad) {
+    background: transparent !important;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .gh-contrib-cells :global(.gh-contrib-base .gh-cell) { --cell-base: var(--gh-base-empty); }
+  .gh-contrib-cells :global(.gh-contrib-base .gh-cell[data-level='1']) { --cell-base: var(--gh-base-1); }
+  .gh-contrib-cells :global(.gh-contrib-base .gh-cell[data-level='2']) { --cell-base: var(--gh-base-2); }
+  .gh-contrib-cells :global(.gh-contrib-base .gh-cell[data-level='3']) { --cell-base: var(--gh-base-3); }
+  .gh-contrib-cells :global(.gh-contrib-base .gh-cell[data-level='4']) { --cell-base: var(--gh-base-4); }
+
+  .gh-contrib-cells :global(.gh-contrib-bright .gh-cell) { --cell-base: var(--gh-bright-empty); }
+  .gh-contrib-cells :global(.gh-contrib-bright .gh-cell[data-level='1']) { --cell-base: var(--gh-bright-1); }
+  .gh-contrib-cells :global(.gh-contrib-bright .gh-cell[data-level='2']) { --cell-base: var(--gh-bright-2); }
+  .gh-contrib-cells :global(.gh-contrib-bright .gh-cell[data-level='3']) { --cell-base: var(--gh-bright-3); }
+  .gh-contrib-cells :global(.gh-contrib-bright .gh-cell[data-level='4']) { --cell-base: var(--gh-bright-4); }
+
+  .gh-contrib-cells :global(.gh-contrib-base .gh-cell[data-active='true']) {
+    transform: scale(1.3);
+    z-index: 2;
+    position: relative;
+  }
+
+  .gh-caption {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .gh-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    object-fit: cover;
+  }
+
+  .gh-caption-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+  }
+
+  .gh-name {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .gh-total {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gh-handle {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-3);
+  }
+
+  .gh-handle:hover {
+    color: var(--ink);
+  }
+
+  /* Tooltip — font-size >= 12px avoids Chromium zh-CN minimum font-size mismatch */
+  .gh-tooltip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 50;
+    pointer-events: none;
+    transform: translate(-9999px, -9999px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--line-strong);
+    background-color: var(--ink);
+    color: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.35;
+    opacity: 0;
+    transition: opacity 0.14s ease;
+    white-space: nowrap;
+  }
+
+  .gh-tooltip[data-visible='true'] {
+    opacity: 1;
+  }
+
+  .gh-tooltip-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+
+  .gh-tooltip-label {
+    font-weight: 500;
+    opacity: 0.86;
+  }
+
+  .gh-tooltip-date {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    line-height: 1.35;
+    opacity: 0.82;
+  }
+
+  .gh-tooltip-count {
+    display: inline-flex;
+    align-items: center;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    height: 1.35em;
+    line-height: 1.35em;
+  }
+
+  .gh-odo-col {
+    position: relative;
+    display: inline-block;
+    flex: 0 0 0.64em;
+    width: 0.64em;
+    min-width: 0;
+    height: 1.35em;
+    line-height: 1.35em;
+    overflow: hidden;
+    text-align: center;
+    transition: opacity 0.16s ease, width 0.2s ease, flex-basis 0.2s ease;
+  }
+
+  .gh-odo-spacer {
+    display: block;
+    visibility: hidden;
+    width: 0.64em;
+    height: 1.35em;
+    line-height: 1.35em;
+  }
+
+  .gh-odo-reel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: transform;
+  }
+
+  .gh-odo-digit {
+    display: block;
+    height: 1.35em;
+    line-height: 1.35em;
+    text-align: center;
+  }
+
+  @media (max-width: 680px) {
+    .gh-scroll {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 4px;
+      margin: -4px;
+    }
+
+    .gh-contrib-grid {
+      min-width: 34rem;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .gh-contrib-card {
+      --gh-gap: 2px;
+      --gh-spotlight: 68px;
+      padding: 0.85rem;
+    }
+  }
+</style>
+
+<script>
+  function makeOdometer(
+    container: Element,
+    options?: { padToFull?: boolean; stagger?: number }
+  ) {
+    const cols = Array.from(container.querySelectorAll<HTMLElement>('[data-odo-col]'))
+    const reels = cols.map((c) => c.querySelector<HTMLElement>('[data-odo-reel]'))
+    const max = cols.length
+    const padToFull = Boolean(options?.padToFull)
+    const stagger = options?.stagger ?? 60
+
+    return function setValue(value: number) {
+      const v = Math.max(0, value | 0)
+      const str = String(v).padStart(max, '0')
+      const meaningful = padToFull ? max : String(v).length
+      for (let i = 0; i < max; i++) {
+        const col = cols[i]
+        const reel = reels[i]
+        if (!col || !reel) continue
+        const isLeading = i < max - meaningful
+        col.style.flexBasis = isLeading ? '0px' : '0.64em'
+        col.style.width = isLeading ? '0px' : '0.64em'
+        col.style.opacity = isLeading ? '0' : '1'
+        const order = i - (max - meaningful)
+        reel.style.transitionDelay = order >= 0 ? `${order * stagger}ms` : '0ms'
+        // 10 equal-height digits -> -10% per digit is immune to subpixel / min-font-size drift
+        reel.style.transform = `translateY(-${parseInt(str[i], 10) * 10}%)`
+      }
+    }
+  }
+
+  async function refreshGrid(figure: HTMLElement) {
+    const card = figure.querySelector<HTMLElement>('.gh-contrib-card')
+    const username = card?.getAttribute('data-username')
+    if (!card || !username) return
+
+    const totalEl = figure.querySelector<HTMLElement>('[data-total-label]')
+    let data: {
+      total?: { lastYear?: number }
+      contributions?: { date: string; count: number; level: number }[]
+    }
+    try {
+      const res = await fetch(
+        `/api/github-contributions?username=${encodeURIComponent(username)}`,
+        { cache: 'no-store' }
+      )
+      if (!res.ok) {
+        if (totalEl && totalEl.textContent?.includes('Loading')) {
+          totalEl.textContent = 'GitHub activity'
+        }
+        return
+      }
+      data = await res.json()
+    } catch {
+      if (totalEl && totalEl.textContent?.includes('Loading')) {
+        totalEl.textContent = 'GitHub activity'
+      }
+      return
+    }
+
+    const today = new Date().toISOString().slice(0, 10)
+    const contributions = (data.contributions || []).filter((c) => c.date <= today)
+    if (contributions.length === 0) return
+
+    const hasLive = card.getAttribute('data-has-live') === '1'
+    const lastInDom = figure.querySelector<HTMLElement>(
+      '.gh-contrib-base .gh-cell[data-date]:last-of-type'
+    )
+    const lastInApi = contributions[contributions.length - 1]?.date
+    if (hasLive && lastInDom && lastInDom.dataset.date === lastInApi) {
+      return
+    }
+
+    const leadingEmpty = new Date(`${contributions[0].date}T00:00:00Z`).getUTCDay()
+    const weeks: ({ date: string; count: number; level: number } | null)[][] = []
+    let col: ({ date: string; count: number; level: number } | null)[] = Array(leadingEmpty).fill(null)
+    for (const c of contributions) {
+      col.push(c)
+      if (col.length === 7) {
+        weeks.push(col)
+        col = []
+      }
+    }
+    if (col.length > 0) weeks.push(col)
+
+    const monthLabels = weeks.map((week, i) => {
+      const firstReal = week.find((c) => c !== null)
+      if (!firstReal || i === 0) return ''
+      const month = new Date(`${firstReal.date}T00:00:00Z`).getUTCMonth()
+      const prevReal = weeks[i - 1]?.find((c) => c !== null)
+      if (!prevReal) return ''
+      if (new Date(`${prevReal.date}T00:00:00Z`).getUTCMonth() === month) return ''
+      return new Date(`${firstReal.date}T00:00:00Z`)
+        .toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })
+        .toLowerCase()
+    })
+
+    const baseLayer = figure.querySelector<HTMLElement>('.gh-contrib-base')
+    const brightLayer = figure.querySelector<HTMLElement>('.gh-contrib-bright')
+    const buildLayer = (tpl: HTMLElement, withData: boolean) => {
+      const layer = tpl.cloneNode(false) as HTMLElement
+      for (const week of weeks) {
+        for (const cell of week) {
+          const span = document.createElement('span')
+          span.className = cell ? 'gh-cell' : 'gh-cell gh-cell-pad'
+          span.dataset.level = cell ? String(cell.level) : 'empty'
+          if (cell && withData) {
+            span.dataset.date = cell.date
+            span.dataset.count = String(cell.count)
+          }
+          if (!cell) span.setAttribute('aria-hidden', 'true')
+          layer.appendChild(span)
+        }
+      }
+      return layer
+    }
+
+    if (baseLayer) baseLayer.replaceWith(buildLayer(baseLayer, true))
+    if (brightLayer) brightLayer.replaceWith(buildLayer(brightLayer, false))
+    card.style.setProperty('--gh-weeks', String(weeks.length))
+    card.setAttribute('data-has-live', '1')
+
+    const monthsContainer = figure.querySelector<HTMLElement>('.gh-contrib-months')
+    if (monthsContainer) {
+      monthsContainer.replaceChildren(
+        ...monthLabels.map((m) => {
+          const s = document.createElement('span')
+          s.textContent = m
+          return s
+        })
+      )
+    }
+
+    if (totalEl) {
+      const total = data.total?.lastYear ?? 0
+      totalEl.textContent = `${total.toLocaleString('en-US')} contributions`
+    }
+  }
+
+  for (const figure of document.querySelectorAll<HTMLElement>('.gh-contrib')) {
+    const card = figure.querySelector<HTMLElement>('.gh-contrib-card')
+    const cells = figure.querySelector<HTMLElement>('[data-cells]')
+    const tooltip = figure.querySelector<HTMLElement>('[data-tooltip]')
+    const countOdo = figure.querySelector('[data-odo]')
+    const dayOdo = figure.querySelector('[data-day-odo]')
+    const yearOdo = figure.querySelector('[data-year-odo]')
+    const monthLabel = figure.querySelector<HTMLElement>('[data-month-label]')
+    const noun = figure.querySelector<HTMLElement>('[data-noun]')
+    if (!card || !cells || !tooltip || !countOdo || !dayOdo || !yearOdo || !monthLabel || !noun) continue
+
+    const setCount = makeOdometer(countOdo)
+    const setDay = makeOdometer(dayOdo)
+    const setYear = makeOdometer(yearOdo, { padToFull: true })
+    const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' })
+
+    let activeCell: Element | null = null
+
+    const showTooltip = (cell: Element) => {
+      const cellRect = cell.getBoundingClientRect()
+      const figRect = figure.getBoundingClientRect()
+      const cardRect = card.getBoundingClientRect()
+      const ttRect = tooltip.getBoundingClientRect()
+
+      const halfW = ttRect.width / 2
+      const gap = 8
+      const minX = cardRect.left - figRect.left + halfW + 8
+      const maxX = cardRect.right - figRect.left - halfW - 8
+      const desiredX = cellRect.left + cellRect.width / 2 - figRect.left
+      const x = minX <= maxX ? Math.max(minX, Math.min(maxX, desiredX)) : desiredX
+
+      const cellTop = cellRect.top - figRect.top
+      const cellBottom = cellRect.bottom - figRect.top
+      const useBelow = cellTop - ttRect.height - gap < 6
+
+      tooltip.style.transform = useBelow
+        ? `translate(${x}px, ${cellBottom + gap}px) translate(-50%, 0)`
+        : `translate(${x}px, ${cellTop - gap}px) translate(-50%, -100%)`
+      tooltip.dataset.visible = 'true'
+    }
+
+    cells.addEventListener('pointermove', (e) => {
+      const rect = cells.getBoundingClientRect()
+      cells.style.setProperty('--mx', `${e.clientX - rect.left}px`)
+      cells.style.setProperty('--my', `${e.clientY - rect.top}px`)
+
+      const cell =
+        e.target instanceof Element
+          ? e.target.closest('.gh-contrib-base .gh-cell[data-date]')
+          : null
+
+      if (cell) {
+        if (activeCell !== cell) {
+          if (activeCell) activeCell.removeAttribute('data-active')
+          activeCell = cell
+          cell.setAttribute('data-active', 'true')
+          const iso = cell.getAttribute('data-date')
+          const count = parseInt(cell.getAttribute('data-count') || '0', 10)
+          if (iso) {
+            const d = new Date(`${iso}T00:00:00Z`)
+            monthLabel.textContent = monthFmt.format(d)
+            setDay(d.getUTCDate())
+            setYear(d.getUTCFullYear())
+          }
+          setCount(count)
+          noun.textContent = count === 1 ? 'contribution' : 'contributions'
+        }
+        showTooltip(cell)
+      } else {
+        tooltip.dataset.visible = 'false'
+      }
+    })
+
+    cells.addEventListener('pointerleave', () => {
+      cells.style.setProperty('--mx', '-200px')
+      cells.style.setProperty('--my', '-200px')
+      tooltip.dataset.visible = 'false'
+      if (activeCell) {
+        activeCell.removeAttribute('data-active')
+        activeCell = null
+      }
+    })
+
+    refreshGrid(figure).catch(() => {})
+  }
+</script>

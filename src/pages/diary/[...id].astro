@@ -1,28 +1,47 @@
 ---
-import { type CollectionEntry, render } from 'astro:content'
+import { render } from 'astro:content'
 
-import { getBlogCollection, sortMDByDate } from 'astro-pure/server'
-import PostLayout from '@/layouts/BlogPost.astro'
-
-export const prerender = true
+import ArticleLayout from '@/layouts/ArticleLayout.astro'
+import { getAllDiaryPosts, getEntryUrl, type DiaryEntry } from '@/lib/posts'
 
 export async function getStaticPaths() {
-  const posts = sortMDByDate(await getBlogCollection('diary'))
-  return posts.map((post) => ({
+  const posts = await getAllDiaryPosts()
+  return posts.map((post, index) => ({
     params: { id: post.id },
-    props: { post, posts }
+    props: {
+      post,
+      prev: posts[index + 1],
+      next: posts[index - 1]
+    }
   }))
 }
 
-type Props = {
-  post: CollectionEntry<'diary'>
-  posts: CollectionEntry<'diary'>[]
+interface Props {
+  post: DiaryEntry
+  prev?: DiaryEntry
+  next?: DiaryEntry
 }
 
-const { post, posts } = Astro.props
+const { post, prev, next } = Astro.props
 const { Content, headings, remarkPluginFrontmatter } = await render(post)
 ---
 
-<PostLayout {post} {posts} {headings} {remarkPluginFrontmatter}>
+<ArticleLayout
+  title={post.data.title}
+  description={post.data.description}
+  ogImage={post.data.heroImage?.src.src}
+  isArticle={true}
+  date={post.data.publishDate}
+  updatedDate={post.data.updatedDate}
+  readingTime={remarkPluginFrontmatter?.minutesRead as string | undefined}
+  tags={post.data.tags}
+  tagBase='/tags'
+  backHref='/diary'
+  backLabel='返回 Diary'
+  headings={headings}
+  prev={prev ? { title: prev.data.title, href: getEntryUrl(prev) } : undefined}
+  next={next ? { title: next.data.title, href: getEntryUrl(next) } : undefined}
+  comment={post.data.comment}
+>
   <Content />
-</PostLayout>
+</ArticleLayout>

@@ -1,33 +1,186 @@
 ---
-import { PFSearch } from 'astro-pure/components/pages'
-import { Button } from 'astro-pure/user'
-import PageLayout from '@/layouts/BaseLayout.astro'
-import { integ } from '@/site-config'
-
-const meta = {
-  description: 'Search relative posts of the whole blog',
-  title: 'Search'
-}
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import Footer from '@/components/Footer.astro'
 ---
 
-<PageLayout {meta}>
-  <Button title='Back' href='/blog' variant='back' />
-  <main class='mt-6 lg:mt-10'>
-    <div id='content-header' class='animate'>
-      <h1 class='mb-6 text-3xl font-medium'>Search</h1>
-    </div>
+<BaseLayout title='Search' description='站内实时全文搜索（覆盖 Blog、Diary 与 Note）。'>
+  <main class='stage'>
+    <div class='paper'>
+      <header class='page-head'>
+        <h1 class='page-title'>Search</h1>
+        <p class='page-desc'>检索全站 Blog、Diary 与 Note 标题、标签与正文片段。</p>
+      </header>
 
-    <div id='content' class='animate'>
-      {
-        integ.pagefind ? (
-          <>
-            <p>Enter a search term or phrase to search the blog.</p>
-            <PFSearch />
-          </>
-        ) : (
-          <p>Pagefind is disabled.</p>
-        )
-      }
+      <div class='search-box'>
+        <svg class='ico search-ico' aria-hidden='true'>
+          <use href='#ico-search' />
+        </svg>
+        <input
+          id='searchInput'
+          type='search'
+          placeholder='输入关键词，例如 Agent、记忆、Obsidian、期末...'
+          autocomplete='off'
+          autofocus
+        />
+        <span class='search-count' id='searchCount'></span>
+      </div>
+
+      <ul class='post-list search-results' id='searchResults' aria-live='polite'></ul>
+      <p class='search-empty' id='searchEmpty' hidden>没有找到匹配的内容，试试换个关键词。</p>
+
+      <Footer />
     </div>
   </main>
-</PageLayout>
+</BaseLayout>
+
+<style>
+  .search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.68rem 0.95rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background-color: var(--surface-2);
+    margin-bottom: 1.5rem;
+  }
+
+  .search-box:focus-within {
+    border-color: var(--ink);
+  }
+
+  .search-ico {
+    color: var(--ink-3);
+  }
+
+  #searchInput {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.96rem;
+    outline: none;
+  }
+
+  #searchInput::placeholder {
+    color: var(--ink-3);
+  }
+
+  .search-count {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-3);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .search-empty {
+    margin: 1.5rem 0;
+    color: var(--ink-3);
+    font-size: 0.9rem;
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const input = document.getElementById('searchInput')
+    const resultsEl = document.getElementById('searchResults')
+    const countEl = document.getElementById('searchCount')
+    const emptyEl = document.getElementById('searchEmpty')
+    if (!input || !resultsEl || !countEl || !emptyEl) return
+
+    let index = []
+
+    function buildSnippet(item, terms) {
+      const text = item.body || item.excerpt || ''
+      if (terms.length === 0 || !text) {
+        return item.description || (item.excerpt || '').slice(0, 130)
+      }
+      const lower = text.toLowerCase()
+      let hitIdx = -1
+      for (const term of terms) {
+        const i = lower.indexOf(term)
+        if (i !== -1 && (hitIdx === -1 || i < hitIdx)) hitIdx = i
+      }
+      if (hitIdx === -1) {
+        return item.description || text.slice(0, 130)
+      }
+      const start = Math.max(0, hitIdx - 42)
+      const end = Math.min(text.length, hitIdx + 98)
+      const prefix = start > 0 ? '…' : ''
+      const suffix = end < text.length ? '…' : ''
+      return `${prefix}${text.slice(start, end).trim()}${suffix}`
+    }
+
+    function render(query) {
+      const q = query.trim().toLowerCase()
+      const terms = q ? q.split(/\s+/).filter(Boolean) : []
+      const matches = terms.length === 0
+        ? index
+        : index.filter((item) => {
+            const hay = `${item.title} ${item.description} ${item.tags.join(' ')} ${item.body || item.excerpt} ${item.collection}`.toLowerCase()
+            return terms.every((t) => hay.includes(t))
+          })
+
+      countEl.textContent = `${matches.length} / ${index.length}`
+      emptyEl.hidden = matches.length > 0
+
+      resultsEl.replaceChildren(
+        ...matches.map((item) => {
+          const li = document.createElement('li')
+          li.className = 'post-item'
+
+          const a = document.createElement('a')
+          a.className = 'post-link'
+          a.href = item.url
+
+          const time = document.createElement('time')
+          time.className = 'post-date'
+          time.textContent = item.date
+
+          const main = document.createElement('span')
+          main.className = 'post-main'
+
+          const title = document.createElement('span')
+          title.className = 'post-name'
+          title.textContent = item.title
+          main.appendChild(title)
+
+          const snippet = buildSnippet(item, terms)
+          if (snippet) {
+            const desc = document.createElement('span')
+            desc.className = 'post-excerpt'
+            desc.textContent = snippet
+            main.appendChild(desc)
+          }
+
+          const cat = document.createElement('span')
+          cat.className = 'post-cat'
+          cat.textContent = item.collection
+
+          a.append(time, main, cat)
+          li.appendChild(a)
+          return li
+        })
+      )
+    }
+
+    fetch('/search-index.json')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        index = Array.isArray(data) ? data : []
+        const params = new URLSearchParams(window.location.search)
+        const initial = params.get('q') || ''
+        if (initial) input.value = initial
+        render(initial)
+      })
+      .catch(() => {
+        countEl.textContent = '0'
+      })
+
+    input.addEventListener('input', () => render(input.value))
+  })()
+</script>

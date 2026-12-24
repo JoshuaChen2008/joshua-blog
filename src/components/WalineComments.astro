@@ -1,0 +1,95 @@
+---
+import siteConfig from '@/site.config'
+
+interface Props {
+  enabled?: boolean
+}
+
+const { enabled = true } = Astro.props
+const serverUrl = siteConfig.waline.serverUrl
+const emojiUrls = siteConfig.waline.emoji.map((name) =>
+  name.startsWith('http') ? name : `https://unpkg.com/@waline/emojis@1.2.0/${name}`
+)
+---
+
+{
+  enabled && serverUrl && (
+    <section class='waline-wrap' aria-label='评论区'>
+      <div
+        id='waline-root'
+        data-server={serverUrl}
+        data-emoji={JSON.stringify(emojiUrls)}
+      />
+    </section>
+  )
+}
+
+{
+  enabled && serverUrl && (
+    <script>
+      import '@waline/client/style'
+      import { init, type WalineEmojiPresets } from '@waline/client'
+
+      function normalizeWalinePath(value: string): string {
+        let pathname = String(value ?? '').trim()
+        if (!pathname) return '/'
+        pathname = pathname.split(/[?#]/, 1)[0]
+        pathname = pathname.replace(/\\/g, '/').replace(/\/{2,}/g, '/')
+        if (!pathname.startsWith('/')) pathname = `/${pathname}`
+        if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1)
+        try {
+          return encodeURI(decodeURI(pathname))
+        } catch {
+          return encodeURI(pathname)
+        }
+      }
+
+      const root = document.getElementById('waline-root')
+      const serverURL = root?.getAttribute('data-server')
+      const rawEmoji = root?.getAttribute('data-emoji')
+      let emoji: WalineEmojiPresets[] = []
+      try {
+        emoji = rawEmoji ? (JSON.parse(rawEmoji) as WalineEmojiPresets[]) : []
+      } catch {
+        emoji = []
+      }
+
+      if (root && serverURL) {
+        init({
+          el: root,
+          serverURL,
+          path: normalizeWalinePath(window.location.pathname),
+          dark: 'html[data-theme="dark"]',
+          lang: 'zh-CN',
+          emoji,
+          reaction: ['/icons/heart-item.svg'],
+          pageview: true,
+          comment: true,
+          locale: {
+            placeholder: '欢迎留言交流（支持 Markdown）…'
+          }
+        })
+      }
+    </script>
+  )
+}
+
+<style is:global>
+  .waline-wrap {
+    margin-top: 2.5rem;
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .waline-wrap {
+    --waline-theme-color: var(--ink);
+    --waline-active-color: var(--ink);
+    --waline-bg-color: var(--surface);
+    --waline-bg-color-light: var(--surface-2);
+    --waline-border-color: var(--line);
+    --waline-color: var(--ink-2);
+    --waline-info-color: var(--ink-3);
+    --waline-info-bg-color: var(--surface-2);
+    --waline-font-size: 0.92rem;
+  }
+</style>

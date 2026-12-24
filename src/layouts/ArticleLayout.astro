@@ -1,0 +1,252 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import Footer from '@/components/Footer.astro'
+import TocSidebar, { type TocHeading } from '@/components/TocSidebar.astro'
+import WalineComments from '@/components/WalineComments.astro'
+
+export interface ArticleNavItem {
+  title: string
+  href: string
+}
+
+interface Props {
+  title: string
+  description?: string
+  ogImage?: string
+  isArticle?: boolean
+  date?: Date | string
+  updatedDate?: Date | string
+  readingTime?: string
+  tags?: string[]
+  tagBase?: string
+  backHref?: string
+  backLabel?: string
+  badge?: string
+  headings?: TocHeading[]
+  prev?: ArticleNavItem
+  next?: ArticleNavItem
+  comment?: boolean
+}
+
+const {
+  title,
+  description,
+  ogImage,
+  isArticle = false,
+  date,
+  updatedDate,
+  readingTime,
+  tags = [],
+  tagBase = '/tags',
+  backHref,
+  backLabel = '返回列表',
+  badge,
+  headings = [],
+  prev,
+  next,
+  comment = false
+} = Astro.props
+
+function fmtDate(d?: Date | string) {
+  if (!d) return ''
+  const dt = d instanceof Date ? d : new Date(d)
+  if (Number.isNaN(dt.getTime())) return String(d)
+  return dt.toISOString().slice(0, 10)
+}
+
+const dateStr = fmtDate(date)
+const updatedStr = fmtDate(updatedDate)
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  ogImage={ogImage}
+  ogType={isArticle ? 'article' : 'website'}
+>
+  <div class='article-shell'>
+    <TocSidebar headings={headings} mode='rail' />
+
+    <article class='paper' id='articlePaper'>
+      {
+        backHref && (
+          <div class='article-back-row'>
+            <a class='article-back' href={backHref}>
+              <svg class='ico' aria-hidden='true'>
+                <use href='#ico-arrow-left' />
+              </svg>
+              <span>{backLabel}</span>
+            </a>
+          </div>
+        )
+      }
+
+      <header class='page-head'>
+        <h1 class='page-title'>{title}</h1>
+        {description && <p class='page-desc'>{description}</p>}
+
+        {
+          (dateStr || readingTime || badge || updatedStr) && (
+            <div class='meta-row'>
+              {dateStr && (
+                <span class='meta-item'>
+                  <svg class='ico' aria-hidden='true'>
+                    <use href='#ico-calendar' />
+                  </svg>
+                  <time datetime={dateStr}>{dateStr}</time>
+                </span>
+              )}
+              {updatedStr && updatedStr !== dateStr && (
+                <span class='meta-item'>更新于 {updatedStr}</span>
+              )}
+              {readingTime && (
+                <span class='meta-item'>
+                  <svg class='ico' aria-hidden='true'>
+                    <use href='#ico-clock' />
+                  </svg>
+                  <span>{readingTime}</span>
+                </span>
+              )}
+              {badge && <span class='meta-item meta-badge'>{badge}</span>}
+            </div>
+          )
+        }
+
+        {
+          tags.length > 0 && (
+            <div class='chip-row article-tags'>
+              {tags.map((tag) => (
+                <a class='chip' href={`${tagBase}/${encodeURIComponent(tag)}`}>
+                  <svg class='ico' aria-hidden='true'>
+                    <use href='#ico-tag' />
+                  </svg>
+                  <span>{tag}</span>
+                </a>
+              ))}
+            </div>
+          )
+        }
+      </header>
+
+      <TocSidebar headings={headings} mode='mobile' />
+
+      <div class='prose'>
+        <slot />
+      </div>
+
+      {
+        (prev || next) && (
+          <nav class='article-nav' aria-label='相邻文章'>
+            {prev ? (
+              <a class='article-nav-card' href={prev.href}>
+                <span class='article-nav-dir'>← 上一篇</span>
+                <span class='article-nav-title'>{prev.title}</span>
+              </a>
+            ) : (
+              <div />
+            )}
+            {next ? (
+              <a class='article-nav-card article-nav-card--next' href={next.href}>
+                <span class='article-nav-dir'>下一篇 →</span>
+                <span class='article-nav-title'>{next.title}</span>
+              </a>
+            ) : (
+              <div />
+            )}
+          </nav>
+        )
+      }
+
+      <WalineComments enabled={comment} />
+      <Footer />
+    </article>
+  </div>
+
+  <div class='img-lightbox' id='imgLightbox' role='dialog' aria-modal='true' aria-label='图片预览' hidden>
+    <img id='imgLightboxTarget' alt='' />
+  </div>
+</BaseLayout>
+
+<script>
+  const lightbox = document.getElementById('imgLightbox')
+  const lightboxImg = document.getElementById('imgLightboxTarget') as HTMLImageElement | null
+  const prose = document.querySelector('#articlePaper .prose')
+
+  if (lightbox && lightboxImg && prose) {
+    const close = () => {
+      lightbox.hidden = true
+      document.body.style.overflow = ''
+    }
+
+    prose.addEventListener('click', (e) => {
+      const img = e.target instanceof HTMLImageElement ? e.target : null
+      if (!img || img.closest('a') || img.classList.contains('gh-avatar')) return
+      lightboxImg.src = img.currentSrc || img.src
+      lightboxImg.alt = img.alt || ''
+      lightbox.hidden = false
+      document.body.style.overflow = 'hidden'
+    })
+
+    lightbox.addEventListener('click', close)
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !lightbox.hidden) close()
+    })
+  }
+</script>
+
+<style>
+  .article-back-row {
+    margin-bottom: 1.1rem;
+  }
+
+  .article-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.82rem;
+    color: var(--ink-3);
+    transition: color 0.16s var(--ease);
+  }
+
+  .article-back:hover {
+    color: var(--ink);
+  }
+
+  .article-tags {
+    margin-top: 1rem;
+  }
+
+  .meta-badge {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    padding: 0.08rem 0.45rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink-2);
+  }
+
+  .img-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background-color: rgba(12, 12, 11, 0.88);
+    cursor: zoom-out;
+  }
+
+  .img-lightbox[hidden] {
+    display: none;
+  }
+
+  .img-lightbox img {
+    max-width: min(92vw, 1100px);
+    max-height: 90dvh;
+    width: auto;
+    height: auto;
+    border-radius: var(--radius);
+    border: 1px solid var(--line-strong);
+    background-color: var(--surface);
+  }
+</style>

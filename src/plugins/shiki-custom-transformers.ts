@@ -1,5 +1,33 @@
-import { h } from 'hastscript'
+import type { Element, ElementContent, Properties } from 'hast'
 import type { ShikiTransformer } from 'shiki'
+
+function el(
+  tagName: string,
+  properties: Properties = {},
+  children: ElementContent[] = []
+): Element {
+  return { type: 'element', tagName, properties, children }
+}
+
+function appendClasses(node: Element, ...extra: string[]) {
+  const props = (node.properties ??= {})
+  const list: string[] = []
+  const rawClassName: unknown = props.className
+  if (Array.isArray(rawClassName)) {
+    list.push(...rawClassName.map(String))
+  } else if (typeof rawClassName === 'string') {
+    list.push(...rawClassName.split(/\s+/).filter(Boolean))
+  }
+  const rawClass: unknown = props.class
+  if (typeof rawClass === 'string') {
+    list.push(...rawClass.split(/\s+/).filter(Boolean))
+    delete props.class
+  }
+  for (const cls of extra) {
+    if (cls && !list.includes(cls)) list.push(cls)
+  }
+  props.className = list
+}
 
 function parseMetaString(str = '') {
   return Object.fromEntries(
@@ -17,136 +45,97 @@ function parseMetaString(str = '') {
   )
 }
 
-// Nest a div in the outer layer
-export const updateStyle = (): ShikiTransformer => {
-  return {
-    name: 'shiki-transformer-update-style',
-    pre(node) {
-      const container = h('pre', node.children)
-      node.children = [container]
-      node.tagName = 'div'
+export const updateStyle = (): ShikiTransformer => ({
+  name: 'shiki-transformer-update-style',
+  pre(node) {
+    // Move scroll & keyboard focus onto the inner <pre>; keep outer .code-frame overflow: hidden
+    const container = el('pre', { tabIndex: 0 }, node.children)
+    node.children = [container]
+    node.tagName = 'div'
+
+    const props = { ...(node.properties ?? {}) }
+    delete props.tabindex
+    delete props.tabIndex
+    if (typeof props.style === 'string') {
+      const cleanedStyle = props.style
+        .split(';')
+        .map((s) => s.trim())
+        .filter((s) => s && !/^overflow(-x|-y)?\s*:/i.test(s))
+        .join('; ')
+      if (cleanedStyle) props.style = cleanedStyle
+      else delete props.style
     }
+    node.properties = props
+    appendClasses(node, 'code-frame')
   }
-}
+})
 
-// Process meta string, like ```ts title="test.ts"
-export const processMeta = (): ShikiTransformer => {
-  return {
-    name: 'shiki-transformer-process-meta',
-    preprocess() {
-      if (!this.options.meta) return
-      const rawMeta = this.options.meta?.__raw
-      if (!rawMeta) return
-      const meta = parseMetaString(rawMeta)
-      Object.assign(this.options.meta, meta)
-    }
+export const addTitle = (): ShikiTransformer => ({
+  name: 'shiki-transformer-add-title',
+  pre(node) {
+    const rawMeta = this.options.meta?.__raw
+    if (!rawMeta) return
+    const meta = parseMetaString(rawMeta)
+    if (!meta.title) return
+
+    node.children.unshift(
+      el('div', { className: ['code-block-title'] }, [
+        { type: 'text', value: String(meta.title) }
+      ])
+    )
   }
-}
+})
 
-// Add a title to the code block
-export const addTitle = (): ShikiTransformer => {
-  return {
-    name: 'shiki-transformer-add-title',
-    pre(node) {
-      const rawMeta = this.options.meta?.__raw
-      if (!rawMeta) return
-      const meta = parseMetaString(rawMeta)
-      // If meta is needed to parse in other transformers
-      // if (this.options.meta) {
-      //   Object.assign(this.options.meta, meta)
-      // }
-      if (!meta.title) return
-
-      const div = h(
-        'div',
-        {
-          class: 'title text-sm text-muted-foreground px-3 py-1 rounded-lg border'
-        },
-        meta.title.toString()
-      )
-      node.children.unshift(div)
-    }
+export const addLanguage = (): ShikiTransformer => ({
+  name: 'shiki-transformer-add-language',
+  pre(node) {
+    if (!this.options.lang) return
+    node.children.push(
+      el('span', { className: ['language'] }, [{ type: 'text', value: this.options.lang }])
+    )
   }
-}
+})
 
-// Add a language tag to the code block
-export const addLanguage = (): ShikiTransformer => {
-  return {
-    name: 'shiki-transformer-add-language',
-    pre(node) {
-      const span = h(
-        'span',
-        { class: 'language ps-1 pe-3 text-sm bg-muted text-muted-foreground' },
-        this.options.lang
-      )
-      node.children.push(span)
-    }
-  }
-}
-
-// Add a copy button to the code block
-export const addCopyButton = (timeout?: number): ShikiTransformer => {
-  const toggleMs = timeout || 2000
-  return {
-    name: 'shiki-transformer-copy-button',
-    pre(node) {
-      const button = h(
+export const addCopyButton = (timeout = 2000): ShikiTransformer => ({
+  name: 'shiki-transformer-copy-button',
+  pre(node) {
+    node.children.push(
+      el(
         'button',
         {
-          class: 'copy text-muted-foreground p-1 box-content border rounded-lg bg-card',
+          type: 'button',
+          className: ['copy'],
           'aria-label': 'Copy code',
           'data-code': this.source,
-          onclick: `
-          navigator.clipboard.writeText(this.dataset.code);
-          this.classList.add('copied');
-          setTimeout(() => this.classList.remove('copied'), ${toggleMs})
-        `
+          'data-timeout': String(timeout)
         },
         [
-          h('div', { class: 'ready' }, [
-            h('svg', { class: 'size-5' }, [
-              h('use', { href: '/icons/code.svg#mingcute-clipboard-line' })
-            ])
-          ]),
-          h('div', { class: 'success hidden' }, [
-            h('svg', { class: 'size-5' }, [
-              h('use', { href: '/icons/code.svg#mingcute-file-check-line' })
-            ])
-          ])
+          el('span', { className: ['copy-ready'] }, [{ type: 'text', value: 'copy' }]),
+          el('span', { className: ['copy-done'] }, [{ type: 'text', value: 'copied' }])
         ]
       )
-      node.children.push(button)
-    }
+    )
   }
-}
+})
 
-// Add a copy button to the code block
-export const addCollapse = (displayLineCount?: number): ShikiTransformer => {
-  const line = displayLineCount || 15
-  return {
-    name: 'shiki-transformer-add-collapse',
-    pre(node) {
-      if (this.lines.length <= line) return
-      node.properties = {
-        ...node.properties,
-        class: `${(node.properties?.class as string) || ''} collapsed`
-      }
-      const collapse = h(
+export const addCollapse = (displayLineCount = 18): ShikiTransformer => ({
+  name: 'shiki-transformer-add-collapse',
+  pre(node) {
+    if (this.lines.length <= displayLineCount) return
+    appendClasses(node, 'collapsed')
+    node.children.push(
+      el(
         'button',
         {
-          class: 'collapse-toggle bg-card text-muted-foreground rounded-lg m-2',
-          'aria-label': 'Toggle collapse code block',
-          onclick: "this.parentElement.classList.toggle('collapsed')"
+          type: 'button',
+          className: ['collapse-toggle'],
+          'aria-label': 'Toggle code block height'
         },
         [
-          h('svg', { class: 'size-5' }, [
-            h('use', { href: '/icons/code.svg#mingcute-arrow-down-line' })
-          ]),
-          h('span', { class: 'desc' }, ' code')
+          el('span', { className: ['collapse-expand'] }, [{ type: 'text', value: '展开代码 ↓' }]),
+          el('span', { className: ['collapse-shrink'] }, [{ type: 'text', value: '收起代码 ↑' }])
         ]
       )
-      node.children.push(collapse)
-      node.children.push(h('div', { class: 'collapse-fade' }))
-    }
+    )
   }
-}
+})
