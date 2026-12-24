@@ -18,7 +18,7 @@ export const siteConfig = {
   githubUrl: 'https://github.com/JoshuaChen2008',
   repoUrl: 'https://github.com/JoshuaChen2008/joshua-blog',
   favicon: '/favicon/favicon.ico',
-  socialCard: '/images/social-card.png',
+  socialCard: '/images/og-avatar.png',
   avatarPublicPath: '/images/avatar.webp',
   pageSize: 10,
   nav: [
